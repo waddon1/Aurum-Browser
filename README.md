@@ -1,6 +1,6 @@
-# Ferrum Browser
+# Aurum Browser
 
-Ferrum Browser is an independent, Linux-first web browser written in Rust. It is a separate project from Ferrum Launcher and does not share its runtime, dependencies, or release pipeline.
+Aurum Browser is an independent, Linux-first web browser written in Rust. It is a separate project from Aurum Launcher and does not share its runtime, dependencies, or release pipeline.
 
 ## Project goals
 
@@ -47,10 +47,10 @@ To build locally, install Rust 1.101.0, Flatpak, and flatpak-builder, then run:
 bash scripts/build-flatpak.sh
 ```
 
-The resulting `FerrumBrowser.flatpak` can be installed with:
+The resulting `AurumBrowser.flatpak` can be installed with:
 
 ```sh
-flatpak install --user ./FerrumBrowser.flatpak
+flatpak install --user ./AurumBrowser.flatpak
 ```
 
 The build script resolves and writes `Cargo.lock` when it is absent. Commit the generated lockfile and regenerate a Flatpak Cargo source manifest before pursuing Flathub source-build submission.
