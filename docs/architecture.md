@@ -34,7 +34,7 @@ The starting reference is https://github.com/merely-made/wgpu-graft:
 - The Xilem demo demonstrates Servo embedded in a Xilem/Masonry window.
 - The grafting crate implements native texture interop and explicit GPU/CPU transfer policies.
 
-Before adopting code, record the exact upstream commit, crate versions, license notices, and any local modifications. Avoid copying only part of a rendering or synchronization protocol. The browser is standardising on Xilem/Masonry; a parallel GPUI implementation is out of scope.
+Before treating the integration as reproducible, record the exact upstream commit, crate versions, license notices, and any local modifications. Avoid copying only part of a rendering or synchronization protocol. The browser is standardising on Xilem/Masonry; a parallel GPUI implementation is out of scope.
 
 ## Performance constraints
 
