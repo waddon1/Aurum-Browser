@@ -11,6 +11,7 @@ use grafting::servo::{
     CapturingRenderingContext, ServoWgpuInteropAdapter, ServoWgpuRenderingContext,
 };
 use masonry::theme::default_property_set;
+use masonry_winit::WakeUpEvent;
 use masonry_winit::app::{AppDriver, MasonryState, MasonryUserEvent};
 use rustls::crypto::aws_lc_rs;
 use servo::{
@@ -25,7 +26,6 @@ use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
 use winit::error::EventLoopError;
 use winit::event::{ElementState, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoopProxy};
-use masonry_winit::WakeUpEvent;
 use winit::keyboard::ModifiersState;
 use xilem::core::fork;
 use xilem::view::{FlexExt, flex_col, flex_row, label, task_raw, text_button, text_input};
@@ -62,11 +62,13 @@ fn app_logic(
             },
         )
         .on_enter(move |state: &mut AppState, _text: String| {
-            *nav_for_enter.lock().unwrap() = Some(NavigationRequest::Navigate(state.nav_input.clone()));
+            *nav_for_enter.lock().unwrap() =
+                Some(NavigationRequest::Navigate(state.nav_input.clone()));
         })
         .flex(1.0),
         text_button("Go", move |state: &mut AppState| {
-            *nav_for_go.lock().unwrap() = Some(NavigationRequest::Navigate(state.nav_input.clone()));
+            *nav_for_go.lock().unwrap() =
+                Some(NavigationRequest::Navigate(state.nav_input.clone()));
         }),
         text_button("Back", move |_state: &mut AppState| {
             *nav_for_back.lock().unwrap() = Some(NavigationRequest::Back);
@@ -134,7 +136,7 @@ impl ServoState {
                     let context = interop.rendering_context();
                     let status = DemoStatus::new(RenderPath::GpuImport);
                     (Pipeline::Gpu(interop), context, status)
-                },
+                }
                 Err(err) => {
                     eprintln!("[demo] GPU import unavailable, using CPU readback: {err:?}");
                     let render_ctx = Rc::new(
@@ -148,7 +150,7 @@ impl ServoState {
                         context,
                         DemoStatus::new(RenderPath::CpuReadback),
                     )
-                },
+                }
             };
 
         let servo = ServoBuilder::default()
@@ -184,7 +186,7 @@ impl ServoState {
                     imported.size.height,
                 );
                 Some(imported.texture)
-            },
+            }
             Pipeline::Cpu(capture) => {
                 capture.present();
                 let rgba = capture.take_frame()?;
@@ -216,7 +218,7 @@ impl ServoState {
                     texture.size(),
                 );
                 Some(texture)
-            },
+            }
         }
     }
 
@@ -310,7 +312,7 @@ impl ServoXilemApp {
             Err(err) => {
                 eprintln!("Servo init failed: {err}");
                 self.servo_failed = true;
-            },
+            }
         }
     }
 }
@@ -331,7 +333,6 @@ impl ApplicationHandler<MasonryUserEvent> for ServoXilemApp {
         window_id: winit::window::WindowId,
         event: WindowEvent,
     ) {
-
         if let WindowEvent::ModifiersChanged(mods) = &event {
             self.modifiers = mods.state();
         }
@@ -354,7 +355,7 @@ impl ApplicationHandler<MasonryUserEvent> for ServoXilemApp {
                             MouseLeftViewportEvent::default(),
                         ));
                     }
-                },
+                }
                 WindowEvent::CursorLeft { .. } => {
                     if self.cursor_in_viewport {
                         ss.webview.notify_input_event(InputEvent::MouseLeftViewport(
@@ -362,7 +363,7 @@ impl ApplicationHandler<MasonryUserEvent> for ServoXilemApp {
                         ));
                         self.cursor_in_viewport = false;
                     }
-                },
+                }
 
                 WindowEvent::MouseInput { state, button, .. } => {
                     if let Some(pt) = self.viewport_point() {
@@ -382,7 +383,7 @@ impl ApplicationHandler<MasonryUserEvent> for ServoXilemApp {
                             MouseButtonEvent::new(action, btn, pt.into()),
                         ));
                     }
-                },
+                }
 
                 WindowEvent::MouseWheel { delta, .. } => {
                     if let Some(pt) = self.viewport_point() {
@@ -413,9 +414,9 @@ impl ApplicationHandler<MasonryUserEvent> for ServoXilemApp {
                         keyutils::keyboard_event_from_winit(key_event, self.modifiers);
                     ss.webview
                         .notify_input_event(InputEvent::Keyboard(servo_event));
-                },
+                }
 
-                _ => {},
+                _ => {}
             }
         }
 
