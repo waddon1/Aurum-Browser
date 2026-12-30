@@ -35,13 +35,24 @@ struct AppState {
     status: String,
 }
 
+#[derive(Clone)]
+enum NavigationRequest {
+    Navigate(String),
+    Back,
+    Forward,
+    Reload,
+}
+
 fn app_logic(
     state: &mut AppState,
     status_rx: watch::Receiver<String>,
-    nav_request: Arc<Mutex<Option<String>>>,
+    nav_request: Arc<Mutex<Option<NavigationRequest>>>,
 ) -> impl WidgetView<AppState> + use<> {
     let nav_for_enter = nav_request.clone();
     let nav_for_go = nav_request.clone();
+    let nav_for_back = nav_request.clone();
+    let nav_for_forward = nav_request.clone();
+    let nav_for_reload = nav_request.clone();
     let nav_bar = flex_row((
         text_input(
             state.nav_input.clone(),
@@ -50,11 +61,20 @@ fn app_logic(
             },
         )
         .on_enter(move |state: &mut AppState, _text: String| {
-            *nav_for_enter.lock().unwrap() = Some(state.nav_input.clone());
+            *nav_for_enter.lock().unwrap() = Some(NavigationRequest::Navigate(state.nav_input.clone()));
         })
         .flex(1.0),
         text_button("Go", move |state: &mut AppState| {
-            *nav_for_go.lock().unwrap() = Some(state.nav_input.clone());
+            *nav_for_go.lock().unwrap() = Some(NavigationRequest::Navigate(state.nav_input.clone()));
+        }),
+        text_button("Back", move |_state: &mut AppState| {
+            *nav_for_back.lock().unwrap() = Some(NavigationRequest::Back);
+        }),
+        text_button("Forward", move |_state: &mut AppState| {
+            *nav_for_forward.lock().unwrap() = Some(NavigationRequest::Forward);
+        }),
+        text_button("Reload", move |_state: &mut AppState| {
+            *nav_for_reload.lock().unwrap() = Some(NavigationRequest::Reload);
         }),
     ));
 
@@ -243,7 +263,7 @@ struct ServoXilemApp {
     app_driver: Box<dyn AppDriver>,
     servo_state: Option<ServoState>,
     status_tx: watch::Sender<String>,
-    nav_request: Arc<Mutex<Option<String>>>,
+    nav_request: Arc<Mutex<Option<NavigationRequest>>>,
     initial_url: Url,
     servo_failed: bool,
 
@@ -416,12 +436,19 @@ impl ApplicationHandler<MasonryUserEvent> for ServoXilemApp {
         self.ensure_servo();
 
         if let Some(ss) = &mut self.servo_state {
-            if let Some(raw_url) = self.nav_request.lock().unwrap().take() {
-                let url =
-                    Url::parse(&raw_url).or_else(|_| Url::parse(&format!("https://{raw_url}")));
-                match url {
-                    Ok(url) => ss.webview.load(url),
-                    Err(_) => eprintln!("invalid URL: {raw_url}"),
+            if let Some(request) = self.nav_request.lock().unwrap().take() {
+                match request {
+                    NavigationRequest::Navigate(raw_url) => {
+                        let url = Url::parse(&raw_url)
+                            .or_else(|_| Url::parse(&format!("https://{raw_url}")));
+                        match url {
+                            Ok(url) => ss.webview.load(url),
+                            Err(_) => eprintln!("invalid URL: {raw_url}"),
+                        }
+                    }
+                    NavigationRequest::Back => ss.webview.go_back(1),
+                    NavigationRequest::Forward => ss.webview.go_forward(1),
+                    NavigationRequest::Reload => ss.webview.reload(),
                 }
             }
 
@@ -475,7 +502,7 @@ fn main() -> Result<(), EventLoopError> {
     }
 
     let (status_tx, status_rx) = watch::channel(String::from("Servo loading…"));
-    let nav_request: Arc<Mutex<Option<String>>> = Default::default();
+    let nav_request: Arc<Mutex<Option<NavigationRequest>>> = Default::default();
 
     let app_state = AppState {
         nav_input: initial_url.to_string(),
