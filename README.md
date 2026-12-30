@@ -7,14 +7,14 @@ Ferrum Browser is an independent, Linux-first web browser written in Rust. It is
 - Prioritise responsiveness, low idle overhead, and efficient rendering.
 - Use [Servo](https://servo.org/) as the web engine; do not wrap Chromium or reimplement a browser engine.
 - Build browser chrome as a native Rust UI.
-- Compare Xilem/Masonry and GPUI using the same Servo workload before choosing the long-term UI toolkit.
+- Use Xilem/Masonry as the native browser UI framework.
 - Target Wayland first, with Vulkan/GPU rendering preferred.
 - Distribute through Flatpak only.
 - Keep telemetry out of the project.
 
 ## Current technical direction
 
-The initial implementation will evaluate the existing [wgpu-graft](https://github.com/merely-made/wgpu-graft) Servo embedding work rather than recreating its GPU interop layer. That project contains working Servo 0.9.0 demos for both Xilem and GPUI and a reusable GPU texture-import crate. Its exact dependency revisions and transfer modes must be pinned and documented.
+The implementation adopts the Xilem/Masonry Servo embedding path from [wgpu-graft](https://github.com/merely-made/wgpu-graft), including its GPU texture interop approach. GPUI is not part of the selected browser architecture. Upstream code is retained with its applicable license and attribution; exact source revisions and local changes are recorded in the repository.
 
 The first browser milestone is deliberately small:
 
@@ -31,10 +31,10 @@ Extensions, passkeys/WebAuthn, profiles, sync, and advanced privacy controls are
 
 ## Repository status
 
-This repository has just been initialised. The first engineering task is to bring up the Xilem + Servo path from the upstream integration example, then run the same smoke workload with GPUI. No working browser build or successful runtime test is claimed yet.
+The Xilem + Servo prototype now passes the repository's CI formatting, browser-crate compilation, and support-crate test checks. This verifies compilation only; a real interactive Wayland runtime test has not yet been completed.
 
 See [the architecture notes](docs/architecture.md) and [the implementation plan](docs/implementation-plan.md).
 
 ## Development
 
-The target toolchain and dependencies are being established. Until the initial app crate and Flatpak manifest are in place, this repository is a project foundation rather than an installable browser.
+The Rust workspace and initial native Xilem + Servo prototype are in place. Ferrum Browser is not yet packaged or installable; Flatpak work follows runtime validation and dependency pinning.
