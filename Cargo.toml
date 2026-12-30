@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/demo-support", "crates/ferrum-browser", "crates/masonry_winit"]
+members = ["crates/demo-support", "crates/aurum-browser", "crates/masonry_winit"]
 
 [workspace.package]
 edition = "2024"
