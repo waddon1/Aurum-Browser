@@ -628,6 +628,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "aurum-browser"
+version = "0.1.0"
+dependencies = [
+ "demo-support",
+ "euclid",
+ "grafting",
+ "image",
+ "masonry",
+ "masonry_winit",
+ "rustls",
+ "servo",
+ "tokio",
+ "tracing",
+ "url",
+ "wgpu",
+ "winit",
+ "xilem",
+]
+
+[[package]]
 name = "autocfg"
 version = "1.5.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2026,26 +2046,6 @@ name = "fearless_simd"
 version = "0.4.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b97b65636e5b9ef369943878ac74335ba1c55c1cb6adbf1e2c293c624248d693"
-
-[[package]]
-name = "ferrum-browser"
-version = "0.1.0"
-dependencies = [
- "demo-support",
- "euclid",
- "grafting",
- "image",
- "masonry",
- "masonry_winit",
- "rustls",
- "servo",
- "tokio",
- "tracing",
- "url",
- "wgpu",
- "winit",
- "xilem",
-]
 
 [[package]]
 name = "fft-convolver"
