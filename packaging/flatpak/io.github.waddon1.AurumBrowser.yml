@@ -1,4 +1,5 @@
 id: io.github.waddon1.AurumBrowser
+default-branch: stable
 runtime: org.freedesktop.Platform
 runtime-version: '26.08'
 sdk: org.freedesktop.Sdk
