@@ -5,7 +5,7 @@
 
 ## Context
 
-Ferrum Browser needs a native Rust UI that can host Servo in the same window, present Servo's GPU-rendered output efficiently, forward input and resize events correctly, and remain idle without busy polling. Maintaining multiple UI-framework implementations would divide a small project's engineering and testing effort.
+Aurum Browser needs a native Rust UI that can host Servo in the same window, present Servo's GPU-rendered output efficiently, forward input and resize events correctly, and remain idle without busy polling. Maintaining multiple UI-framework implementations would divide a small project's engineering and testing effort.
 
 ## Decision
 
