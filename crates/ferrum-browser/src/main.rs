@@ -137,7 +137,7 @@ impl ServoState {
                     (Pipeline::Gpu(interop), context, status)
                 }
                 Err(err) => {
-                    eprintln!("[demo] GPU import unavailable, using CPU readback: {err:?}");
+                    eprintln!("[ferrum] GPU import unavailable, using CPU readback: {err:?}");
                     let render_ctx = Rc::new(
                         ServoWgpuRenderingContext::new(viewport)
                             .map_err(|e| format!("surfman error: {e:?}"))?,
@@ -249,15 +249,15 @@ struct DemoDelegate;
 
 impl WebViewDelegate for DemoDelegate {
     fn notify_url_changed(&self, _webview: WebView, url: Url) {
-        eprintln!("[servo] URL changed: {url}");
+        eprintln!("[ferrum/servo] URL changed: {url}");
     }
 
     fn notify_closed(&self, _webview: WebView) {
-        eprintln!("[servo] WebView closed by page (window.close)");
+        eprintln!("[ferrum/servo] WebView closed by page (window.close)");
     }
 
     fn notify_crashed(&self, _webview: WebView, reason: String, backtrace: Option<String>) {
-        eprintln!("[servo] CRASH: {reason}");
+        eprintln!("[ferrum/servo] CRASH: {reason}");
         if let Some(bt) = backtrace {
             eprintln!("{bt}");
         }
@@ -522,7 +522,7 @@ fn main() -> Result<(), EventLoopError> {
         status: String::from("Servo loading…"),
     };
 
-    let window_options = WindowOptions::new("servo-xilem demo")
+    let window_options = WindowOptions::new("Ferrum Browser")
         .with_initial_inner_size(LogicalSize::new(
             demo_support::WINDOW_WIDTH,
             demo_support::WINDOW_HEIGHT,
