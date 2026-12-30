@@ -365,6 +365,16 @@ impl ApplicationHandler<MasonryUserEvent> for ServoXilemApp {
                     }
                 }
 
+                WindowEvent::Focused(false) => {
+                    self.web_content_focused = false;
+                    if self.cursor_in_viewport {
+                        ss.webview.notify_input_event(InputEvent::MouseLeftViewport(
+                            MouseLeftViewportEvent::default(),
+                        ));
+                        self.cursor_in_viewport = false;
+                    }
+                }
+
                 WindowEvent::MouseInput { state, button, .. } => {
                     let point = self.viewport_point();
                     self.web_content_focused = point.is_some();
