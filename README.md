@@ -1,6 +1,6 @@
 # Aurum Browser
 
-Aurum Browser is an independent, Linux-first web browser written in Rust. It is a separate project from Aurum Launcher and does not share its runtime, dependencies, or release pipeline.
+Aurum Browser is an independent, Linux-first web browser written in Rust. It is a separate project from Ferrum Launcher and does not share its runtime, dependencies, or release pipeline.
 
 ## Project goals
 
