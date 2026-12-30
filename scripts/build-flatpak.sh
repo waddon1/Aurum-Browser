@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
-MANIFEST="$ROOT/packaging/flatpak/io.github.waddon1.FerrumBrowser.yml"
+MANIFEST="$ROOT/packaging/flatpak/io.github.waddon1.AurumBrowser.yml"
 STAGE="$ROOT/packaging/flatpak/stage"
 BUILD_DIR="$ROOT/.flatpak-builder"
 REPO_DIR="$ROOT/.flatpak-repo"
@@ -15,13 +15,13 @@ cd "$ROOT"
 if [[ ! -f Cargo.lock ]]; then
   cargo generate-lockfile
 fi
-cargo build --release --locked -p ferrum-browser
+cargo build --release --locked -p aurum-browser
 
 mkdir -p "$STAGE"
-install -Dm0755 target/release/ferrum-browser "$STAGE/ferrum-browser"
-install -Dm0644 packaging/flatpak/io.github.waddon1.FerrumBrowser.desktop "$STAGE/io.github.waddon1.FerrumBrowser.desktop"
-install -Dm0644 packaging/flatpak/io.github.waddon1.FerrumBrowser.metainfo.xml "$STAGE/io.github.waddon1.FerrumBrowser.metainfo.xml"
-install -Dm0644 packaging/flatpak/io.github.waddon1.FerrumBrowser.svg "$STAGE/io.github.waddon1.FerrumBrowser.svg"
+install -Dm0755 target/release/aurum-browser "$STAGE/aurum-browser"
+install -Dm0644 packaging/flatpak/io.github.waddon1.AurumBrowser.desktop "$STAGE/io.github.waddon1.AurumBrowser.desktop"
+install -Dm0644 packaging/flatpak/io.github.waddon1.AurumBrowser.metainfo.xml "$STAGE/io.github.waddon1.AurumBrowser.metainfo.xml"
+install -Dm0644 packaging/flatpak/io.github.waddon1.AurumBrowser.svg "$STAGE/io.github.waddon1.AurumBrowser.svg"
 
 flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
 flatpak install --user --noninteractive flathub org.freedesktop.Platform//26.08
@@ -29,8 +29,8 @@ flatpak install --user --noninteractive flathub org.freedesktop.Platform//26.08
 flatpak-builder --user --force-clean --install-deps-from=flathub \
   --repo="$REPO_DIR" "$BUILD_DIR" "$MANIFEST"
 
-flatpak build-bundle "$REPO_DIR" "$ROOT/FerrumBrowser.flatpak" \
-  io.github.waddon1.FerrumBrowser stable
+flatpak build-bundle "$REPO_DIR" "$ROOT/AurumBrowser.flatpak" \
+  io.github.waddon1.AurumBrowser stable
 
-echo "Built $ROOT/FerrumBrowser.flatpak"
-echo "Install with: flatpak install --user ./FerrumBrowser.flatpak"
+echo "Built $ROOT/AurumBrowser.flatpak"
+echo "Install with: flatpak install --user ./AurumBrowser.flatpak"
