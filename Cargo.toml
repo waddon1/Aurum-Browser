@@ -5,4 +5,4 @@ members = ["crates/demo-support", "crates/ferrum-browser"]
 [workspace.package]
 edition = "2024"
 license = "MPL-2.0"
-rust-version = "1.97.1"
+rust-version = "1.101.0"
