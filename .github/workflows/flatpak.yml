@@ -1,0 +1,95 @@
+name: Flatpak preview
+
+on:
+  push:
+    branches: [main, fix/masonry-external-surface]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: flatpak-preview-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  flatpak:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Configure Git for the repository SHA-256 object format
+        run: git config --global init.defaultObjectFormat sha256
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'pull_request' && format('refs/pull/{0}/merge', github.event.pull_request.number) || github.ref }}
+
+      - uses: dtolnay/rust-toolchain@1.101.0
+
+      - name: Install native and Flatpak build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes \
+            build-essential clang cmake pkg-config \
+            libasound2-dev libdbus-1-dev libfontconfig1-dev \
+            libfreetype6-dev libglib2.0-dev libgtk-3-dev \
+            libudev-dev libx11-dev libxcb1-dev libxkbcommon-dev \
+            libxkbcommon-x11-dev libwayland-dev libegl1-mesa-dev \
+            flatpak flatpak-builder appstream desktop-file-utils
+
+      - name: Generate dependency lockfile
+        run: |
+          if [ ! -f Cargo.lock ]; then
+            cargo generate-lockfile
+          fi
+          cargo metadata --locked --format-version 1 > /dev/null
+
+      - name: Commit generated lockfile on the development branch
+        if: github.event_name == 'push' && github.ref == 'refs/heads/fix/masonry-external-surface'
+        run: |
+          if ! git ls-files --error-unmatch Cargo.lock >/dev/null 2>&1; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add Cargo.lock
+            git commit -m "build: lock Rust dependencies"
+            git push origin HEAD:fix/masonry-external-surface
+          fi
+
+      - name: Check formatting and build browser
+        run: |
+          cargo fmt --all -- --check
+          cargo build --release --locked -p ferrum-browser
+
+      - name: Validate desktop metadata
+        run: |
+          desktop-file-validate packaging/flatpak/io.github.waddon1.FerrumBrowser.desktop
+          appstreamcli validate packaging/flatpak/io.github.waddon1.FerrumBrowser.metainfo.xml
+
+      - name: Prepare Flatpak staging directory
+        run: |
+          mkdir -p packaging/flatpak/stage
+          install -Dm0755 target/release/ferrum-browser packaging/flatpak/stage/ferrum-browser
+          install -Dm0644 packaging/flatpak/io.github.waddon1.FerrumBrowser.desktop packaging/flatpak/stage/io.github.waddon1.FerrumBrowser.desktop
+          install -Dm0644 packaging/flatpak/io.github.waddon1.FerrumBrowser.metainfo.xml packaging/flatpak/stage/io.github.waddon1.FerrumBrowser.metainfo.xml
+          install -Dm0644 packaging/flatpak/io.github.waddon1.FerrumBrowser.svg packaging/flatpak/stage/io.github.waddon1.FerrumBrowser.svg
+
+      - name: Install Freedesktop runtime
+        run: |
+          flatpak remote-add --if-not-exists --user flathub https://flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user --noninteractive flathub org.freedesktop.Platform//26.08
+
+      - name: Build Flatpak bundle
+        run: |
+          flatpak-builder --user --force-clean --install-deps-from=flathub \
+            --repo=flatpak-repo flatpak-build \
+            packaging/flatpak/io.github.waddon1.FerrumBrowser.yml
+          flatpak build-bundle flatpak-repo FerrumBrowser.flatpak \
+            io.github.waddon1.FerrumBrowser stable
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ferrum-browser-flatpak-preview
+          path: FerrumBrowser.flatpak
+          if-no-files-found: error
+          retention-days: 14
