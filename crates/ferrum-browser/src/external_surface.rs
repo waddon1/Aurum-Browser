@@ -18,19 +18,7 @@ impl Widget for ExternalSurface {
     fn register_children(&mut self, _ctx: &mut RegisterCtx<'_>) {}
 
     fn update(&mut self, ctx: &mut UpdateCtx<'_>, _props: &mut PropertiesMut<'_>, event: &Update) {
-        if matches!(event, Update::WidgetAdded) {
-            ctx.request_anim_frame();
-        }
-    }
-
-    fn on_anim_frame(
-        &mut self,
-        ctx: &mut UpdateCtx<'_>,
-        _props: &mut PropertiesMut<'_>,
-        _interval: u64,
-    ) {
-        ctx.request_anim_frame();
-        ctx.request_paint_only();
+        let _ = event;
     }
 
     fn measure(
