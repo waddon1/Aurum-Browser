@@ -24,7 +24,8 @@ use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
 use winit::error::EventLoopError;
 use winit::event::{ElementState, MouseScrollDelta, WindowEvent};
-use winit::event_loop::{ActiveEventLoop, ControlFlow};
+use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoopProxy};
+use masonry_winit::WakeUpEvent;
 use winit::keyboard::ModifiersState;
 use xilem::core::fork;
 use xilem::view::{FlexExt, flex_col, flex_row, label, task_raw, text_button, text_input};
@@ -125,6 +126,7 @@ impl ServoState {
         viewport: PhysicalSize<u32>,
         scale_factor: f64,
         initial_url: Url,
+        event_loop_waker: Box<dyn EventLoopWaker>,
     ) -> Result<Self, String> {
         let (pipeline, context, status) =
             match ServoWgpuInteropAdapter::new(device.clone(), queue.clone(), viewport) {
@@ -150,7 +152,7 @@ impl ServoState {
             };
 
         let servo = ServoBuilder::default()
-            .event_loop_waker(Box::new(NoopWaker))
+            .event_loop_waker(event_loop_waker)
             .build();
         servo.setup_logging();
 
@@ -230,13 +232,16 @@ impl ServoState {
 }
 
 #[derive(Clone)]
-struct NoopWaker;
+struct ProxyWaker(EventLoopProxy<MasonryUserEvent>);
 
-impl EventLoopWaker for NoopWaker {
+impl EventLoopWaker for ProxyWaker {
     fn clone_box(&self) -> Box<dyn EventLoopWaker> {
         Box::new(self.clone())
     }
-    fn wake(&self) {}
+
+    fn wake(&self) {
+        let _ = self.0.send_event(MasonryUserEvent::WakeUp(WakeUpEvent));
+    }
 }
 
 struct DemoDelegate;
@@ -265,6 +270,7 @@ struct ServoXilemApp {
     status_tx: watch::Sender<String>,
     nav_request: Arc<Mutex<Option<NavigationRequest>>>,
     initial_url: Url,
+    servo_waker: ProxyWaker,
     servo_failed: bool,
 
     cursor_position: PhysicalPosition<f64>,
@@ -298,6 +304,7 @@ impl ServoXilemApp {
             PhysicalSize::new(width, height),
             scale_factor,
             self.initial_url.clone(),
+            Box::new(self.servo_waker.clone()),
         ) {
             Ok(state) => self.servo_state = Some(state),
             Err(err) => {
@@ -432,7 +439,7 @@ impl ApplicationHandler<MasonryUserEvent> for ServoXilemApp {
     }
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
-        event_loop.set_control_flow(ControlFlow::Poll);
+        event_loop.set_control_flow(ControlFlow::Wait);
         self.ensure_servo();
 
         if let Some(ss) = &mut self.servo_state {
@@ -527,6 +534,7 @@ fn main() -> Result<(), EventLoopError> {
 
     let event_loop = EventLoop::with_user_event().build()?;
     let proxy = event_loop.create_proxy();
+    let servo_waker = ProxyWaker(proxy.clone());
     let (driver, windows) =
         xilem.into_driver_and_windows(move |event| proxy.send_event(event).map_err(|e| e.0));
 
@@ -540,6 +548,7 @@ fn main() -> Result<(), EventLoopError> {
         status_tx,
         nav_request,
         initial_url,
+        servo_waker,
         servo_failed: false,
         cursor_position: PhysicalPosition::new(0.0, 0.0),
         modifiers: ModifiersState::default(),
