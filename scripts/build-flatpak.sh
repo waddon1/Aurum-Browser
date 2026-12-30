@@ -15,6 +15,7 @@ cd "$ROOT"
 if [[ ! -f Cargo.lock ]]; then
   cargo generate-lockfile
 fi
+cargo metadata --locked --format-version 1 > /dev/null
 cargo build --release --locked -p aurum-browser
 
 mkdir -p "$STAGE"
