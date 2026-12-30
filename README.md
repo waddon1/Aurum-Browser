@@ -14,7 +14,7 @@ Ferrum Browser is an independent, Linux-first web browser written in Rust. It is
 
 ## Current technical direction
 
-The implementation adopts the Xilem/Masonry Servo embedding path from [wgpu-graft](https://github.com/merely-made/wgpu-graft), including its GPU texture interop approach. GPUI is not part of the selected browser architecture. Upstream code is retained with its applicable license and attribution; exact source revisions and local changes are recorded in the repository.
+The implementation adopts the Xilem/Masonry Servo embedding path from [wgpu-graft](https://github.com/merely-made/wgpu-graft), including its GPU texture interop approach. GPUI is not part of the selected browser architecture. Upstream code is retained with its applicable license and attribution. Exact source revisions and local modifications must be pinned before the dependency set is considered reproducible.
 
 The first browser milestone is deliberately small:
 
