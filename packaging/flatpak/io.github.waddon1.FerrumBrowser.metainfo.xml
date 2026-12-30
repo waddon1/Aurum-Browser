@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.waddon1.FerrumBrowser</id>
+  <name>Ferrum Browser</name>
+  <summary>A native Rust web browser powered by Servo</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MPL-2.0</project_license>
+  <description>
+    <p>Ferrum Browser is an independent Linux-first web browser built with Rust, Servo, and Xilem/Masonry.</p>
+  </description>
+  <launchable type="desktop-id">io.github.waddon1.FerrumBrowser.desktop</launchable>
+  <url type="homepage">https://github.com/waddon1/Ferrum-Browser</url>
+  <url type="bugtracker">https://github.com/waddon1/Ferrum-Browser/issues</url>
+  <url type="vcs-browser">https://github.com/waddon1/Ferrum-Browser</url>
+  <developer_name>Waddon1</developer_name>
+  <content_rating type="oars-1.1"/>
+</component>
