@@ -390,7 +390,7 @@ impl ApplicationHandler<MasonryUserEvent> for ServoXilemApp {
                         let (dx, dy, mode) = match delta {
                             MouseScrollDelta::LineDelta(x, y) => {
                                 ((*x as f64) * 38.0, (*y as f64) * 38.0, WheelMode::DeltaLine)
-                            },
+                            }
                             MouseScrollDelta::PixelDelta(d) => (d.x, d.y, WheelMode::DeltaPixel),
                         };
                         ss.webview
@@ -405,7 +405,7 @@ impl ApplicationHandler<MasonryUserEvent> for ServoXilemApp {
                                 keyutils::convert_modifiers(self.modifiers),
                             )));
                     }
-                },
+                }
 
                 WindowEvent::KeyboardInput {
                     event: key_event, ..
