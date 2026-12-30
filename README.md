@@ -37,4 +37,20 @@ See [the architecture notes](docs/architecture.md) and [the implementation plan]
 
 ## Development
 
-The Rust workspace and initial native Xilem + Servo prototype are in place. Ferrum Browser is not yet packaged or installable; Flatpak work follows runtime validation and dependency pinning.
+The Rust workspace and initial native Xilem + Servo prototype are in place. An initial Flatpak preview manifest and CI bundle pipeline are being added so the application can be installed for early runtime testing.
+
+The preview currently packages a release binary built by CI on Ubuntu into the Freedesktop 26.08 runtime. It is an installable development bundle, not yet a Flathub-ready source build. Wayland rendering, GPU texture import, input routing, and actual browser operation still require runtime validation.
+
+To build locally, install Rust 1.101.0, Flatpak, and flatpak-builder, then run:
+
+```sh
+bash scripts/build-flatpak.sh
+```
+
+The resulting `FerrumBrowser.flatpak` can be installed with:
+
+```sh
+flatpak install --user ./FerrumBrowser.flatpak
+```
+
+The build script resolves and writes `Cargo.lock` when it is absent. Commit the generated lockfile and regenerate a Flatpak Cargo source manifest before pursuing Flathub source-build submission.
