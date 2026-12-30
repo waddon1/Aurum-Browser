@@ -1063,7 +1063,7 @@ impl MasonryState {
                     }
                 }
             }
-            MasonryUserEvent::WakeUp => {},
+            MasonryUserEvent::WakeUp => {}
             MasonryUserEvent::AsyncAction(_, action) => {
                 app_driver.on_async_action(
                     window.id,
@@ -1287,7 +1287,10 @@ impl MasonryState {
 
     /// wgpu-graft: the first window's scale factor, once a window exists.
     pub fn scale_factor(&self) -> Option<f64> {
-        self.windows.values().next().map(|window| window.handle.scale_factor())
+        self.windows
+            .values()
+            .next()
+            .map(|window| window.handle.scale_factor())
     }
 }
 
