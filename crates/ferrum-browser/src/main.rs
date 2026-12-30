@@ -11,7 +11,6 @@ use grafting::servo::{
     CapturingRenderingContext, ServoWgpuInteropAdapter, ServoWgpuRenderingContext,
 };
 use masonry::theme::default_property_set;
-use masonry_winit::WakeUpEvent;
 use masonry_winit::app::{AppDriver, MasonryState, MasonryUserEvent};
 use rustls::crypto::aws_lc_rs;
 use servo::{
@@ -242,7 +241,7 @@ impl EventLoopWaker for ProxyWaker {
     }
 
     fn wake(&self) {
-        let _ = self.0.send_event(MasonryUserEvent::WakeUp(WakeUpEvent));
+        let _ = self.0.send_event(MasonryUserEvent::WakeUp);
     }
 }
 
@@ -454,9 +453,9 @@ impl ApplicationHandler<MasonryUserEvent> for ServoXilemApp {
                             Err(_) => eprintln!("invalid URL: {raw_url}"),
                         }
                     }
-                    NavigationRequest::Back => ss.webview.go_back(1),
-                    NavigationRequest::Forward => ss.webview.go_forward(1),
-                    NavigationRequest::Reload => ss.webview.reload(),
+                    NavigationRequest::Back => { ss.webview.go_back(1); }
+                    NavigationRequest::Forward => { ss.webview.go_forward(1); }
+                    NavigationRequest::Reload => { ss.webview.reload(); }
                 }
             }
 
