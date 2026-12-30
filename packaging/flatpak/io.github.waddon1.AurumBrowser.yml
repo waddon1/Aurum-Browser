@@ -1,0 +1,22 @@
+id: io.github.waddon1.AurumBrowser
+runtime: org.freedesktop.Platform
+runtime-version: '26.08'
+sdk: org.freedesktop.Sdk
+command: aurum-browser
+finish-args:
+  - --share=ipc
+  - --share=network
+  - --device=dri
+  - --socket=wayland
+  - --socket=fallback-x11
+modules:
+  - name: aurum-browser
+    buildsystem: simple
+    build-commands:
+      - install -Dm0755 aurum-browser /app/bin/aurum-browser
+      - install -Dm0644 io.github.waddon1.AurumBrowser.desktop /app/share/applications/io.github.waddon1.AurumBrowser.desktop
+      - install -Dm0644 io.github.waddon1.AurumBrowser.metainfo.xml /app/share/metainfo/io.github.waddon1.AurumBrowser.metainfo.xml
+      - install -Dm0644 io.github.waddon1.AurumBrowser.svg /app/share/icons/hicolor/scalable/apps/io.github.waddon1.AurumBrowser.svg
+    sources:
+      - type: dir
+        path: stage
