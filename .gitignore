@@ -1,0 +1,6 @@
+/target
+/dist
+/build
+*.swp
+*.tmp
+.DS_Store
