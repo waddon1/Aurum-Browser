@@ -277,6 +277,7 @@ struct ServoXilemApp {
     cursor_position: PhysicalPosition<f64>,
     modifiers: ModifiersState,
     cursor_in_viewport: bool,
+    web_content_focused: bool,
 }
 
 impl ServoXilemApp {
@@ -365,7 +366,9 @@ impl ApplicationHandler<MasonryUserEvent> for ServoXilemApp {
                 }
 
                 WindowEvent::MouseInput { state, button, .. } => {
-                    if let Some(pt) = self.viewport_point() {
+                    let point = self.viewport_point();
+                    self.web_content_focused = point.is_some();
+                    if let Some(pt) = point {
                         let action = match state {
                             ElementState::Pressed => MouseButtonAction::Down,
                             ElementState::Released => MouseButtonAction::Up,
@@ -408,7 +411,7 @@ impl ApplicationHandler<MasonryUserEvent> for ServoXilemApp {
 
                 WindowEvent::KeyboardInput {
                     event: key_event, ..
-                } => {
+                } if self.web_content_focused => {
                     let servo_event =
                         keyutils::keyboard_event_from_winit(key_event, self.modifiers);
                     ss.webview
@@ -559,6 +562,7 @@ fn main() -> Result<(), EventLoopError> {
         cursor_position: PhysicalPosition::new(0.0, 0.0),
         modifiers: ModifiersState::default(),
         cursor_in_viewport: false,
+        web_content_focused: false,
     };
 
     event_loop.run_app(&mut app)
