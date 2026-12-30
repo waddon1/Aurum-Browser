@@ -9,9 +9,9 @@
     <p>Aurum Browser is an independent Linux-first web browser built with Rust, Servo, and Xilem/Masonry.</p>
   </description>
   <launchable type="desktop-id">io.github.waddon1.AurumBrowser.desktop</launchable>
-  <url type="homepage">https://github.com/waddon1/Ferrum-Browser</url>
-  <url type="bugtracker">https://github.com/waddon1/Ferrum-Browser/issues</url>
-  <url type="vcs-browser">https://github.com/waddon1/Ferrum-Browser</url>
+  <url type="homepage">https://github.com/waddon1/Aurum-Browser</url>
+  <url type="bugtracker">https://github.com/waddon1/Aurum-Browser/issues</url>
+  <url type="vcs-browser">https://github.com/waddon1/Aurum-Browser</url>
   <developer_name>Waddon1</developer_name>
   <content_rating type="oars-1.1"/>
 </component>
