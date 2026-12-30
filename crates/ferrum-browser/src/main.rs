@@ -453,9 +453,15 @@ impl ApplicationHandler<MasonryUserEvent> for ServoXilemApp {
                             Err(_) => eprintln!("invalid URL: {raw_url}"),
                         }
                     }
-                    NavigationRequest::Back => { ss.webview.go_back(1); }
-                    NavigationRequest::Forward => { ss.webview.go_forward(1); }
-                    NavigationRequest::Reload => { ss.webview.reload(); }
+                    NavigationRequest::Back => {
+                        ss.webview.go_back(1);
+                    }
+                    NavigationRequest::Forward => {
+                        ss.webview.go_forward(1);
+                    }
+                    NavigationRequest::Reload => {
+                        ss.webview.reload();
+                    }
                 }
             }
 
