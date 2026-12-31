@@ -129,28 +129,42 @@ impl ServoState {
         initial_url: Url,
         event_loop_waker: Box<dyn EventLoopWaker>,
     ) -> Result<Self, String> {
-        let (pipeline, context, status) =
-            match ServoWgpuInteropAdapter::new(device.clone(), queue.clone(), viewport) {
-                Ok(interop) => {
-                    let context = interop.rendering_context();
-                    let status = DemoStatus::new(RenderPath::GpuImport);
-                    (Pipeline::Gpu(interop), context, status)
+        let force_cpu = std::env::var_os("AURUM_FORCE_CPU_READBACK").is_some();
+        let gpu_result = if force_cpu {
+            eprintln!("[aurum/render] CPU readback forced by AURUM_FORCE_CPU_READBACK");
+            None
+        } else {
+            Some(ServoWgpuInteropAdapter::new(
+                device.clone(),
+                queue.clone(),
+                viewport,
+            ))
+        };
+
+        let (pipeline, context, status) = match gpu_result {
+            Some(Ok(interop)) => {
+                eprintln!("[aurum/render] GPU import pipeline initialised");
+                let context = interop.rendering_context();
+                let status = DemoStatus::new(RenderPath::GpuImport);
+                (Pipeline::Gpu(interop), context, status)
+            }
+            gpu => {
+                if let Some(Err(err)) = gpu {
+                    eprintln!("[aurum/render] GPU import unavailable, using CPU readback: {err:?}");
                 }
-                Err(err) => {
-                    eprintln!("[aurum] GPU import unavailable, using CPU readback: {err:?}");
-                    let render_ctx = Rc::new(
-                        ServoWgpuRenderingContext::new(viewport)
-                            .map_err(|e| format!("surfman error: {e:?}"))?,
-                    );
-                    let capture = Rc::new(CapturingRenderingContext::new(render_ctx));
-                    let context: Rc<dyn RenderingContext> = capture.clone();
-                    (
-                        Pipeline::Cpu(capture),
-                        context,
-                        DemoStatus::new(RenderPath::CpuReadback),
-                    )
-                }
-            };
+                let render_ctx = Rc::new(
+                    ServoWgpuRenderingContext::new(viewport)
+                        .map_err(|e| format!("surfman error: {e:?}"))?,
+                );
+                let capture = Rc::new(CapturingRenderingContext::new(render_ctx));
+                let context: Rc<dyn RenderingContext> = capture.clone();
+                (
+                    Pipeline::Cpu(capture),
+                    context,
+                    DemoStatus::new(RenderPath::CpuReadback),
+                )
+            }
+        };
 
         let servo = ServoBuilder::default()
             .event_loop_waker(event_loop_waker)
@@ -203,7 +217,7 @@ impl ServoState {
                     sample_count: 1,
                     dimension: wgpu::TextureDimension::D2,
                     format: wgpu::TextureFormat::Rgba8Unorm,
-                    usage: wgpu::TextureUsages::COPY_SRC | wgpu::TextureUsages::COPY_DST,
+                    usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
                     view_formats: &[],
                 });
                 self.queue.write_texture(
@@ -485,6 +499,16 @@ impl ApplicationHandler<MasonryUserEvent> for ServoXilemApp {
             ss.servo.spin_event_loop();
             ss.webview.paint();
             if let Some(texture) = ss.take_frame() {
+                let size = texture.size();
+                eprintln!(
+                    "[aurum/render] frame ready: {}x{} ({:?})",
+                    size.width,
+                    size.height,
+                    match &ss.pipeline {
+                        Pipeline::Gpu(_) => "gpu-import",
+                        Pipeline::Cpu(_) => "cpu-readback",
+                    }
+                );
                 self.masonry_state.set_external_texture(Some(texture));
                 self.masonry_state.request_redraw();
                 let summary = ss.status.summary();
@@ -495,6 +519,8 @@ impl ApplicationHandler<MasonryUserEvent> for ServoXilemApp {
                     }
                     changed
                 });
+            } else if std::env::var_os("AURUM_FRAME_TRACE").is_some() {
+                eprintln!("[aurum/render] Servo paint produced no capturable frame");
             }
         }
 
