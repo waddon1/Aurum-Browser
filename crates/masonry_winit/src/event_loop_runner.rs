@@ -1316,12 +1316,7 @@ mod external_layer_tests {
         let layer_to_window = Affine::translate((48.0, 72.0));
 
         assert_eq!(
-            external_layer_rect(
-                bounds,
-                layer_to_window,
-                1.0,
-                PhysicalSize::new(1280, 800),
-            ),
+            external_layer_rect(bounds, layer_to_window, 1.0, PhysicalSize::new(1280, 800),),
             Some([48, 72, 320, 240]),
         );
     }
