@@ -621,7 +621,9 @@ mod navigation_url_tests {
             "http"
         );
         assert_eq!(
-            parse_navigation_url("https://example.com").unwrap().scheme(),
+            parse_navigation_url("https://example.com")
+                .unwrap()
+                .scheme(),
             "https"
         );
     }
