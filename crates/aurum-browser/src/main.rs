@@ -553,19 +553,19 @@ impl ApplicationHandler<MasonryUserEvent> for ServoXilemApp {
                     self.cursor_in_viewport = point.is_some();
 
                     if let Some(pt) = point {
-                        ss.webview
+                        ss.active_webview()
                             .notify_input_event(InputEvent::MouseMove(MouseMoveEvent::new(
                                 pt.into(),
                             )));
                     } else if was_in {
-                        ss.webview.notify_input_event(InputEvent::MouseLeftViewport(
+                        ss.active_webview().notify_input_event(InputEvent::MouseLeftViewport(
                             MouseLeftViewportEvent::default(),
                         ));
                     }
                 }
                 WindowEvent::CursorLeft { .. } => {
                     if self.cursor_in_viewport {
-                        ss.webview.notify_input_event(InputEvent::MouseLeftViewport(
+                        ss.active_webview().notify_input_event(InputEvent::MouseLeftViewport(
                             MouseLeftViewportEvent::default(),
                         ));
                         self.cursor_in_viewport = false;
@@ -575,7 +575,7 @@ impl ApplicationHandler<MasonryUserEvent> for ServoXilemApp {
                 WindowEvent::Focused(false) => {
                     self.web_content_focused = false;
                     if self.cursor_in_viewport {
-                        ss.webview.notify_input_event(InputEvent::MouseLeftViewport(
+                        ss.active_webview().notify_input_event(InputEvent::MouseLeftViewport(
                             MouseLeftViewportEvent::default(),
                         ));
                         self.cursor_in_viewport = false;
@@ -598,7 +598,7 @@ impl ApplicationHandler<MasonryUserEvent> for ServoXilemApp {
                             winit::event::MouseButton::Forward => ServoMouseButton::Forward,
                             winit::event::MouseButton::Other(v) => ServoMouseButton::Other(*v),
                         };
-                        ss.webview.notify_input_event(InputEvent::MouseButton(
+                        ss.active_webview().notify_input_event(InputEvent::MouseButton(
                             MouseButtonEvent::new(action, btn, pt.into()),
                         ));
                     }
@@ -612,7 +612,7 @@ impl ApplicationHandler<MasonryUserEvent> for ServoXilemApp {
                             }
                             MouseScrollDelta::PixelDelta(d) => (d.x, d.y, WheelMode::DeltaPixel),
                         };
-                        ss.webview
+                        ss.active_webview()
                             .notify_input_event(InputEvent::Wheel(WheelEvent::new(
                                 WheelDelta {
                                     x: dx,
@@ -631,7 +631,7 @@ impl ApplicationHandler<MasonryUserEvent> for ServoXilemApp {
                 } if self.web_content_focused => {
                     let servo_event =
                         keyutils::keyboard_event_from_winit(key_event, self.modifiers);
-                    ss.webview
+                    ss.active_webview()
                         .notify_input_event(InputEvent::Keyboard(servo_event));
                 }
 
