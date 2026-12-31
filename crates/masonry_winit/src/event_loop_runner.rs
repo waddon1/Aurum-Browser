@@ -711,18 +711,18 @@ impl MasonryState {
 
         let (visual_layers, tree_update) = window.render_root.redraw();
         // wgpu-graft: realize the first external layer as a rectangle in the
-        // target texture instead of dropping it. The layer's `bounds` are the
-        // widget's own border box (origin 0,0), so the window position comes
-        // from the widget's window transform, looked up by its id.
+        // target texture instead of dropping it. Masonry already stores the full
+        // layer-local-to-window transform on each VisualLayer. Applying the
+        // widget's window transform again here would translate/scale the region
+        // twice and place Servo's texture outside its actual viewport.
         let scale = window.handle.scale_factor();
         self.external_rect = visual_layers.layers.iter().find_map(|layer| {
-            let VisualLayerKind::External { .. } = &layer.kind else {
+            let VisualLayerKind::External { bounds } = &layer.kind else {
                 return None;
             };
-            let widget = window.render_root.get_widget(layer.widget_id)?;
-            let ctx = widget.ctx();
-            let rect = (layer.transform * ctx.window_transform())
-                .transform_rect_bbox(ctx.border_box())
+            let rect = layer
+                .transform
+                .transform_rect_bbox(*bounds)
                 .scale_from_origin(scale);
             let x0 = rect.x0.round().clamp(0.0, f64::from(size.width)) as u32;
             let y0 = rect.y0.round().clamp(0.0, f64::from(size.height)) as u32;
