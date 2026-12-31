@@ -206,13 +206,13 @@ async fn handle_connection(
     if supplied_auth != Some(expected_auth.as_ref()) {
         client
             .write_all(
-                b"HTTP/1.1 407 Proxy Authentication Required\\r\\nProxy-Authenticate: Basic realm=\"Aurum DNS proxy\"\\r\\nConnection: close\\r\\nContent-Length: 0\\r\\n\\r\\n",
+                b"HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm=\"Aurum DNS proxy\"\r\nConnection: close\r\nContent-Length: 0\r\n\r\n",
             )
             .await
             .map_err(|error| format!("could not reject unauthorised proxy request: {error}"))?;
         return Err("proxy request did not include the private browser credential".into());
     }
-    let mut lines = head_text.split("\\r\\n");
+    let mut lines = head_text.split("\r\n");
     let request_line = lines
         .next()
         .ok_or_else(|| "proxy request did not contain a request line".to_owned())?;
