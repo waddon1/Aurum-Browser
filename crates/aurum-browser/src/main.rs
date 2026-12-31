@@ -17,9 +17,8 @@ use masonry_winit::app::{AppDriver, MasonryState, MasonryUserEvent};
 use rustls::crypto::aws_lc_rs;
 use servo::{
     DevicePoint, EventLoopWaker, InputEvent, MouseButton as ServoMouseButton, MouseButtonAction,
-    MouseButtonEvent, MouseLeftViewportEvent, MouseMoveEvent, RenderingContext, Servo,
-    Preferences, ServoBuilder, WebView, WebViewBuilder, WebViewDelegate, WheelDelta, WheelEvent,
-    WheelMode,
+    MouseButtonEvent, MouseLeftViewportEvent, MouseMoveEvent, Preferences, RenderingContext, Servo,
+    ServoBuilder, WebView, WebViewBuilder, WebViewDelegate, WheelDelta, WheelEvent, WheelMode,
 };
 use tokio::sync::watch;
 use url::Url;
