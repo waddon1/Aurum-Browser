@@ -64,8 +64,9 @@ impl DnsProxy {
                 };
 
                 let result = runtime.block_on(async move {
-                    let listener = TcpListener::from_std(listener)
-                        .map_err(|error| format!("failed to start local proxy listener: {error}"))?;
+                    let listener = TcpListener::from_std(listener).map_err(|error| {
+                        format!("failed to start local proxy listener: {error}")
+                    })?;
                     let resolvers = Quad9Resolvers::new();
                     tokio::select! {
                         _ = shutdown_rx => Ok(()),
@@ -128,10 +129,10 @@ impl Quad9Resolvers {
             )],
         );
 
-        let doq = Resolver::builder_with_config(doq_config, TokioRuntimeProvider::default())
-            .build();
-        let doh3 = Resolver::builder_with_config(doh3_config, TokioRuntimeProvider::default())
-            .build();
+        let doq =
+            Resolver::builder_with_config(doq_config, TokioRuntimeProvider::default()).build();
+        let doh3 =
+            Resolver::builder_with_config(doh3_config, TokioRuntimeProvider::default()).build();
 
         Self { doq, doh3 }
     }
@@ -148,11 +149,15 @@ impl Quad9Resolvers {
         match lookup(&self.doq, &query_name).await {
             Ok(addresses) if !addresses.is_empty() => Ok(addresses),
             Ok(_) => {
-                eprintln!("[aurum/dns] Quad9 DoQ returned no addresses for {host}; retrying over DoH3");
+                eprintln!(
+                    "[aurum/dns] Quad9 DoQ returned no addresses for {host}; retrying over DoH3"
+                );
                 lookup(&self.doh3, &query_name).await
             }
             Err(doq_error) => {
-                eprintln!("[aurum/dns] Quad9 DoQ failed for {host}: {doq_error}; retrying over DoH3");
+                eprintln!(
+                    "[aurum/dns] Quad9 DoQ failed for {host}: {doq_error}; retrying over DoH3"
+                );
                 lookup(&self.doh3, &query_name).await
             }
         }
@@ -258,7 +263,10 @@ async fn handle_connection(
         Ok(url) if url.scheme() == "http" => url,
         _ => {
             send_bad_gateway(&mut client).await;
-            return Err("only absolute HTTP URLs and CONNECT requests are supported by the DNS proxy".into());
+            return Err(
+                "only absolute HTTP URLs and CONNECT requests are supported by the DNS proxy"
+                    .into(),
+            );
         }
     };
     let host = url
@@ -273,7 +281,11 @@ async fn handle_connection(
         }
     };
 
-    let path = if url.path().is_empty() { "/" } else { url.path() };
+    let path = if url.path().is_empty() {
+        "/"
+    } else {
+        url.path()
+    };
     let origin_form = match url.query() {
         Some(query) => format!("{path}?{query}"),
         None => path.to_owned(),
@@ -359,8 +371,6 @@ async fn connect_host(
 
 async fn send_bad_gateway(client: &mut TcpStream) {
     let _ = client
-        .write_all(
-            b"HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\nContent-Length: 0\r\n\r\n",
-        )
+        .write_all(b"HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\nContent-Length: 0\r\n\r\n")
         .await;
 }
