@@ -35,11 +35,50 @@ use xilem::{EventLoop, WidgetView, WindowOptions, Xilem};
 struct AppState {
     nav_input: String,
     status: String,
+    search_engine: SearchEngine,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SearchEngine {
+    Google,
+    DuckDuckGo,
+    Bing,
+    Brave,
+}
+
+impl SearchEngine {
+    const ALL: [Self; 4] = [Self::Google, Self::DuckDuckGo, Self::Bing, Self::Brave];
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::Google => "Google",
+            Self::DuckDuckGo => "DuckDuckGo",
+            Self::Bing => "Bing",
+            Self::Brave => "Brave",
+        }
+    }
+
+    fn next(self) -> Self {
+        let index = Self::ALL.iter().position(|engine| *engine == self).unwrap_or(0);
+        Self::ALL[(index + 1) % Self::ALL.len()]
+    }
+
+    fn search_url(self, query: &str) -> Result<Url, url::ParseError> {
+        let base = match self {
+            Self::Google => "https://www.google.com/search",
+            Self::DuckDuckGo => "https://duckduckgo.com/",
+            Self::Bing => "https://www.bing.com/search",
+            Self::Brave => "https://search.brave.com/search",
+        };
+        let mut url = Url::parse(base)?;
+        url.query_pairs_mut().append_pair("q", query);
+        Ok(url)
+    }
 }
 
 #[derive(Clone)]
 enum NavigationRequest {
-    Navigate(String),
+    Navigate(String, SearchEngine),
     Back,
     Forward,
     Reload,
@@ -64,12 +103,15 @@ fn app_logic(
         )
         .on_enter(move |state: &mut AppState, _text: String| {
             *nav_for_enter.lock().unwrap() =
-                Some(NavigationRequest::Navigate(state.nav_input.clone()));
+                Some(NavigationRequest::Navigate(state.nav_input.clone(), state.search_engine));
         })
         .flex(1.0),
         text_button("Go", move |state: &mut AppState| {
             *nav_for_go.lock().unwrap() =
-                Some(NavigationRequest::Navigate(state.nav_input.clone()));
+                Some(NavigationRequest::Navigate(state.nav_input.clone(), state.search_engine));
+        }),
+        text_button("Search: ".to_owned() + state.search_engine.name(), |state: &mut AppState| {
+            state.search_engine = state.search_engine.next();
         }),
         text_button("Back", move |_state: &mut AppState| {
             *nav_for_back.lock().unwrap() = Some(NavigationRequest::Back);
@@ -508,11 +550,11 @@ impl ApplicationHandler<MasonryUserEvent> for ServoXilemApp {
         if let Some(ss) = &mut self.servo_state {
             if let Some(request) = self.nav_request.lock().unwrap().take() {
                 match request {
-                    NavigationRequest::Navigate(raw_url) => {
-                        let url = parse_navigation_url(&raw_url);
+                    NavigationRequest::Navigate(raw_url, search_engine) => {
+                        let url = parse_navigation_input(&raw_url, search_engine);
                         match url {
                             Ok(url) => ss.webview.load(url),
-                            Err(_) => eprintln!("invalid URL: {raw_url}"),
+                            Err(_) => eprintln!("invalid URL or search query: {raw_url}"),
                         }
                     }
                     NavigationRequest::Back => {
@@ -575,31 +617,36 @@ impl ApplicationHandler<MasonryUserEvent> for ServoXilemApp {
     }
 }
 
-fn parse_navigation_url(input: &str) -> Result<Url, url::ParseError> {
+fn parse_navigation_input(input: &str, search_engine: SearchEngine) -> Result<Url, url::ParseError> {
     let input = input.trim();
 
-    // Keep explicit schemes intact, but treat ordinary hostnames and
-    // host:port inputs as HTTPS URLs. Trimming also avoids constructing
-    // malformed URLs when users paste a link with surrounding whitespace.
     if input.contains("://")
         || input.starts_with("about:")
         || input.starts_with("data:")
         || input.starts_with("file:")
     {
-        Url::parse(input)
-    } else {
+        return Url::parse(input);
+    }
+
+    let looks_like_host = !input.chars().any(char::is_whitespace)
+        && (input.contains('.') || input.starts_with("localhost:")
+            || input.starts_with("127.0.0.1:") || input.starts_with("[::1]:"));
+
+    if looks_like_host {
         Url::parse(&format!("https://{input}"))
+    } else {
+        search_engine.search_url(input)
     }
 }
 
 #[cfg(test)]
 mod navigation_url_tests {
-    use super::parse_navigation_url;
+    use super::{parse_navigation_input, SearchEngine};
 
     #[test]
     fn adds_https_to_bare_domains() {
         assert_eq!(
-            parse_navigation_url("google.com").unwrap().as_str(),
+            parse_navigation_input("google.com", SearchEngine::Google).unwrap().as_str(),
             "https://google.com/"
         );
     }
@@ -607,7 +654,7 @@ mod navigation_url_tests {
     #[test]
     fn trims_pasted_whitespace() {
         assert_eq!(
-            parse_navigation_url("  https://example.com/path  ")
+            parse_navigation_input("  https://example.com/path  ", SearchEngine::Google)
                 .unwrap()
                 .as_str(),
             "https://example.com/path"
@@ -617,19 +664,36 @@ mod navigation_url_tests {
     #[test]
     fn preserves_explicit_http_and_https_schemes() {
         assert_eq!(
-            parse_navigation_url("http://example.com").unwrap().scheme(),
+            parse_navigation_input("http://example.com", SearchEngine::Google).unwrap().scheme(),
             "http"
         );
         assert_eq!(
-            parse_navigation_url("https://example.com").unwrap().scheme(),
+            parse_navigation_input("https://example.com", SearchEngine::Google).unwrap().scheme(),
             "https"
         );
     }
 
     #[test]
+    fn searches_plain_text_with_selected_engine() {
+        let url = parse_navigation_input("rust programming language", SearchEngine::DuckDuckGo)
+            .unwrap();
+        assert_eq!(url.host_str(), Some("duckduckgo.com"));
+        assert_eq!(
+            url.query_pairs().find(|(key, _)| key == "q").unwrap().1,
+            "rust programming language"
+        );
+    }
+
+    #[test]
+    fn searches_single_word_instead_of_treating_it_as_a_hostname() {
+        let url = parse_navigation_input("cats", SearchEngine::Brave).unwrap();
+        assert_eq!(url.host_str(), Some("search.brave.com"));
+    }
+
+    #[test]
     fn supports_localhost_ports_without_a_scheme() {
         assert_eq!(
-            parse_navigation_url("localhost:8080").unwrap().as_str(),
+            parse_navigation_input("localhost:8080", SearchEngine::Google).unwrap().as_str(),
             "https://localhost:8080/"
         );
     }
@@ -668,6 +732,7 @@ fn main() -> Result<(), EventLoopError> {
     let app_state = AppState {
         nav_input: initial_url.to_string(),
         status: String::from("Servo loading…"),
+        search_engine: SearchEngine::Google,
     };
 
     let window_options = WindowOptions::new("Aurum Browser")
