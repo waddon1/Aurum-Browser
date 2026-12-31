@@ -29,6 +29,18 @@ The first browser milestone is deliberately small:
 
 Extensions, passkeys/WebAuthn, profiles, sync, and advanced privacy controls are later milestones, not prerequisites for the first website load.
 
+## Clipboard and encrypted DNS
+
+The Linux clipboard backend enables Wayland data-control and retains XWayland as a compatibility fallback. The Flatpak manifest therefore exposes both Wayland and X11 sockets; the X11 socket is used only when the Wayland clipboard protocol is unavailable.
+
+Quad9 is the default browser DNS provider. Aurum resolves destinations over DNS-over-QUIC (DoQ) first and retries with DNS-over-HTTP/3 (DoH3) if DoQ fails. It does not silently fall back to plaintext DNS. The browser-scoped proxy handles Servo HTTP and HTTPS traffic; this is not yet a claim that every non-HTTP networking path (for example WebRTC or direct UDP) is forced through encrypted DNS.
+
+To opt out and use Servo's normal system DNS/proxy configuration, launch with:
+
+```sh
+AURUM_DNS_MODE=system flatpak run io.github.waddon1.AurumBrowser
+```
+
 ## Repository status
 
 The Xilem + Servo prototype now passes the repository's CI formatting, browser-crate compilation, and support-crate test checks. This verifies compilation only; a real interactive Wayland runtime test has not yet been completed.
