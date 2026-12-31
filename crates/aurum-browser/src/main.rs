@@ -11,7 +11,6 @@ use grafting::servo::{
     CapturingRenderingContext, ServoWgpuInteropAdapter, ServoWgpuRenderingContext,
 };
 use masonry::theme::default_property_set;
-use masonry_winit::WakeUpEvent;
 use masonry_winit::app::{AppDriver, MasonryState, MasonryUserEvent};
 use rustls::crypto::aws_lc_rs;
 use servo::{
@@ -138,7 +137,7 @@ impl ServoState {
                     (Pipeline::Gpu(interop), context, status)
                 }
                 Err(err) => {
-                    eprintln!("[demo] GPU import unavailable, using CPU readback: {err:?}");
+                    eprintln!("[aurum] GPU import unavailable, using CPU readback: {err:?}");
                     let render_ctx = Rc::new(
                         ServoWgpuRenderingContext::new(viewport)
                             .map_err(|e| format!("surfman error: {e:?}"))?,
@@ -242,7 +241,7 @@ impl EventLoopWaker for ProxyWaker {
     }
 
     fn wake(&self) {
-        let _ = self.0.send_event(MasonryUserEvent::WakeUp(WakeUpEvent));
+        let _ = self.0.send_event(MasonryUserEvent::WakeUp);
     }
 }
 
@@ -250,15 +249,15 @@ struct DemoDelegate;
 
 impl WebViewDelegate for DemoDelegate {
     fn notify_url_changed(&self, _webview: WebView, url: Url) {
-        eprintln!("[servo] URL changed: {url}");
+        eprintln!("[aurum/servo] URL changed: {url}");
     }
 
     fn notify_closed(&self, _webview: WebView) {
-        eprintln!("[servo] WebView closed by page (window.close)");
+        eprintln!("[aurum/servo] WebView closed by page (window.close)");
     }
 
     fn notify_crashed(&self, _webview: WebView, reason: String, backtrace: Option<String>) {
-        eprintln!("[servo] CRASH: {reason}");
+        eprintln!("[aurum/servo] CRASH: {reason}");
         if let Some(bt) = backtrace {
             eprintln!("{bt}");
         }
@@ -278,6 +277,7 @@ struct ServoXilemApp {
     cursor_position: PhysicalPosition<f64>,
     modifiers: ModifiersState,
     cursor_in_viewport: bool,
+    web_content_focused: bool,
 }
 
 impl ServoXilemApp {
@@ -365,8 +365,20 @@ impl ApplicationHandler<MasonryUserEvent> for ServoXilemApp {
                     }
                 }
 
+                WindowEvent::Focused(false) => {
+                    self.web_content_focused = false;
+                    if self.cursor_in_viewport {
+                        ss.webview.notify_input_event(InputEvent::MouseLeftViewport(
+                            MouseLeftViewportEvent::default(),
+                        ));
+                        self.cursor_in_viewport = false;
+                    }
+                }
+
                 WindowEvent::MouseInput { state, button, .. } => {
-                    if let Some(pt) = self.viewport_point() {
+                    let point = self.viewport_point();
+                    self.web_content_focused = point.is_some();
+                    if let Some(pt) = point {
                         let action = match state {
                             ElementState::Pressed => MouseButtonAction::Down,
                             ElementState::Released => MouseButtonAction::Up,
@@ -409,7 +421,7 @@ impl ApplicationHandler<MasonryUserEvent> for ServoXilemApp {
 
                 WindowEvent::KeyboardInput {
                     event: key_event, ..
-                } => {
+                } if self.web_content_focused => {
                     let servo_event =
                         keyutils::keyboard_event_from_winit(key_event, self.modifiers);
                     ss.webview
@@ -454,9 +466,15 @@ impl ApplicationHandler<MasonryUserEvent> for ServoXilemApp {
                             Err(_) => eprintln!("invalid URL: {raw_url}"),
                         }
                     }
-                    NavigationRequest::Back => ss.webview.go_back(1),
-                    NavigationRequest::Forward => ss.webview.go_forward(1),
-                    NavigationRequest::Reload => ss.webview.reload(),
+                    NavigationRequest::Back => {
+                        ss.webview.go_back(1);
+                    }
+                    NavigationRequest::Forward => {
+                        ss.webview.go_forward(1);
+                    }
+                    NavigationRequest::Reload => {
+                        ss.webview.reload();
+                    }
                 }
             }
 
@@ -517,7 +535,7 @@ fn main() -> Result<(), EventLoopError> {
         status: String::from("Servo loading…"),
     };
 
-    let window_options = WindowOptions::new("servo-xilem demo")
+    let window_options = WindowOptions::new("Aurum Browser")
         .with_initial_inner_size(LogicalSize::new(
             demo_support::WINDOW_WIDTH,
             demo_support::WINDOW_HEIGHT,
@@ -554,6 +572,7 @@ fn main() -> Result<(), EventLoopError> {
         cursor_position: PhysicalPosition::new(0.0, 0.0),
         modifiers: ModifiersState::default(),
         cursor_in_viewport: false,
+        web_content_focused: false,
     };
 
     event_loop.run_app(&mut app)

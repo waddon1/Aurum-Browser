@@ -5,16 +5,16 @@
 - [x] Establish the standalone repository and project constraints.
 - [x] Record the intended architecture and initial validation criteria.
 - [ ] Pin the upstream Servo/Xilem integration source and record its license/commit.
-- [ ] Add a reproducible development build and CI check.
+- [x] Add CI checks for formatting, browser-crate compilation, and support-crate tests.
 
 ## Phase 1 — first website
 
-- [ ] Bring up the Xilem/Masonry native window.
-- [ ] Embed Servo in that same window using the upstream adapter.
-- [ ] Implement URL entry, navigation, back, forward, and reload.
-- [ ] Forward pointer, keyboard, wheel, focus, and resize events.
+- [x] Bring up the Xilem/Masonry native window (compile-validated).
+- [x] Embed Servo in that same window using the upstream adapter (compile-validated; runtime pending).
+- [x] Implement URL entry, navigation, back, forward, and reload (compile-validated).
+- [ ] Complete and runtime-verify pointer, keyboard, wheel, focus, and resize forwarding.
 - [ ] Show loading, navigation failure, and renderer crash states.
-- [ ] Verify a real website loads on a Wayland session.
+- [ ] Verify a real website loads and remains interactive in a Wayland session.
 
 **Exit condition:** a user can launch the application, enter a URL, load a website, interact with it, resize the window, and navigate back/forward without relying on a separate Servo window.
 
@@ -25,15 +25,16 @@
 - [ ] Verify correct frame lifetime, synchronization, resize, and shutdown behavior.
 - [ ] Test idle behavior for unnecessary polling and CPU usage.
 - [ ] Add repeatable crash and navigation error handling.
+- [ ] Add a reproducible dependency lockfile and pin all required upstream revisions.
 
 **Exit condition:** repeated navigation, resize, and idle/active tests complete without stale frames, input loss, resource leaks, or unexplained CPU activity.
 
-## Phase 3 — GPUI comparison
+## Phase 3 — performance and polish
 
-- [ ] Implement the same browser shell and Servo workload using GPUI.
-- [ ] Keep engine version, test pages, GPU mode, and machine constant.
-- [ ] Compare startup-to-window, first-content latency, idle/active RAM and CPU, input latency, and frame pacing.
-- [ ] Select the framework based on measured results and maintenance risk, not preference alone.
+- [ ] Measure idle CPU/RAM, first-content latency, input latency, and frame pacing.
+- [ ] Verify GPU texture lifetime, synchronization, resize, and shutdown on real Wayland sessions.
+- [ ] Refine navigation/loading/error/crash presentation.
+- [ ] Check keyboard focus routing between browser chrome and web content.
 
 ## Phase 4 — Flatpak
 

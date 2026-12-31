@@ -9,7 +9,7 @@ The initial prototype is a single-process desktop application:
 - **Web engine:** Servo owns document parsing, layout, script execution, networking, and web content rendering.
 - **Presentation:** Servo's rendered frame is presented through a host-owned GPU surface. The host must not assume Servo and the UI toolkit share a GPU device or graphics context.
 
-The UI framework is a replaceable shell. Keep browser state, navigation commands, and the Servo adapter behind narrow interfaces so the GPUI comparison does not require rewriting browser behavior.
+Xilem/Masonry is the selected native UI framework. Keep browser state, navigation commands, and the Servo adapter behind narrow interfaces so future UI changes do not require rewriting browser behavior.
 
 ## Rendering and input
 
@@ -32,10 +32,9 @@ Prefer native GPU texture sharing/import. CPU readback is a compatibility fallba
 The starting reference is https://github.com/merely-made/wgpu-graft:
 
 - The Xilem demo demonstrates Servo embedded in a Xilem/Masonry window.
-- The GPUI demo provides the comparison implementation.
 - The grafting crate implements native texture interop and explicit GPU/CPU transfer policies.
 
-Before adopting code, record the exact upstream commit, crate versions, license notices, and any local modifications. Avoid copying only part of a rendering or synchronization protocol.
+Before treating the integration as reproducible, record the exact upstream commit, crate versions, license notices, and any local modifications. Avoid copying only part of a rendering or synchronization protocol. The browser is standardising on Xilem/Masonry; a parallel GPUI implementation is out of scope.
 
 ## Performance constraints
 
@@ -46,7 +45,7 @@ Before adopting code, record the exact upstream commit, crate versions, license 
 - Keep telemetry and background reporting absent.
 - Measure startup, navigation-to-first-content, idle/active CPU and RAM, frame pacing, and input latency.
 
-Performance comparisons must use the same websites, machine, display scale, GPU backend, and test procedure for Xilem and GPUI. Do not claim to be the fastest browser without repeatable comparisons against established browsers.
+Performance claims must be based on repeatable measurements against established browsers using the same websites, machine, display scale, GPU backend, and test procedure. Do not claim to be the fastest browser without such evidence.
 
 ## Security boundaries
 

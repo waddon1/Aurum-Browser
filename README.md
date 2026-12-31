@@ -1,20 +1,20 @@
-# Ferrum Browser
+# Aurum Browser
 
-Ferrum Browser is an independent, Linux-first web browser written in Rust. It is a separate project from Ferrum Launcher and does not share its runtime, dependencies, or release pipeline.
+Aurum Browser is an independent, Linux-first web browser written in Rust. It is a separate project from Ferrum Launcher and does not share its runtime, dependencies, or release pipeline.
 
 ## Project goals
 
 - Prioritise responsiveness, low idle overhead, and efficient rendering.
 - Use [Servo](https://servo.org/) as the web engine; do not wrap Chromium or reimplement a browser engine.
 - Build browser chrome as a native Rust UI.
-- Compare Xilem/Masonry and GPUI using the same Servo workload before choosing the long-term UI toolkit.
+- Use Xilem/Masonry as the native browser UI framework.
 - Target Wayland first, with Vulkan/GPU rendering preferred.
 - Distribute through Flatpak only.
 - Keep telemetry out of the project.
 
 ## Current technical direction
 
-The initial implementation will evaluate the existing [wgpu-graft](https://github.com/merely-made/wgpu-graft) Servo embedding work rather than recreating its GPU interop layer. That project contains working Servo 0.9.0 demos for both Xilem and GPUI and a reusable GPU texture-import crate. Its exact dependency revisions and transfer modes must be pinned and documented.
+The implementation adopts the Xilem/Masonry Servo embedding path from [wgpu-graft](https://github.com/merely-made/wgpu-graft), including its GPU texture interop approach. GPUI is not part of the selected browser architecture. Upstream code is retained with its applicable license and attribution. Exact source revisions and local modifications must be pinned before the dependency set is considered reproducible.
 
 The first browser milestone is deliberately small:
 
@@ -31,10 +31,26 @@ Extensions, passkeys/WebAuthn, profiles, sync, and advanced privacy controls are
 
 ## Repository status
 
-This repository has just been initialised. The first engineering task is to bring up the Xilem + Servo path from the upstream integration example, then run the same smoke workload with GPUI. No working browser build or successful runtime test is claimed yet.
+The Xilem + Servo prototype now passes the repository's CI formatting, browser-crate compilation, and support-crate test checks. This verifies compilation only; a real interactive Wayland runtime test has not yet been completed.
 
 See [the architecture notes](docs/architecture.md) and [the implementation plan](docs/implementation-plan.md).
 
 ## Development
 
-The target toolchain and dependencies are being established. Until the initial app crate and Flatpak manifest are in place, this repository is a project foundation rather than an installable browser.
+The Rust workspace and initial native Xilem + Servo prototype are in place. An initial Flatpak preview manifest and CI bundle pipeline are being added so the application can be installed for early runtime testing.
+
+The preview currently packages a release binary built by CI on Ubuntu into the Freedesktop 26.08 runtime. It is an installable development bundle, not yet a Flathub-ready source build. Wayland rendering, GPU texture import, input routing, and actual browser operation still require runtime validation.
+
+To build locally, install Rust 1.101.0, Flatpak, and flatpak-builder, then run:
+
+```sh
+bash scripts/build-flatpak.sh
+```
+
+The resulting `AurumBrowser.flatpak` can be installed with:
+
+```sh
+flatpak install --user ./AurumBrowser.flatpak
+```
+
+The build script resolves and writes `Cargo.lock` when it is absent. Commit the generated lockfile and regenerate a Flatpak Cargo source manifest before pursuing Flathub source-build submission.

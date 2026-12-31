@@ -1,8 +1,11 @@
 [workspace]
 resolver = "2"
-members = ["crates/demo-support", "crates/ferrum-browser"]
+members = ["crates/demo-support", "crates/aurum-browser", "crates/masonry_winit"]
 
 [workspace.package]
 edition = "2024"
 license = "MPL-2.0"
 rust-version = "1.101.0"
+
+[patch."https://github.com/linebender/xilem"]
+masonry_winit = { path = "crates/masonry_winit" }

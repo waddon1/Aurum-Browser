@@ -71,13 +71,12 @@ impl DemoStatus {
     }
 }
 
-pub fn resolve_initial_url(manifest_dir: &str) -> Result<Url, String> {
+pub fn resolve_initial_url(_manifest_dir: &str) -> Result<Url, String> {
     if let Some(argument) = std::env::args().nth(1) {
         return resolve_url_argument(&argument);
     }
 
-    let fixture = fixture_path(manifest_dir, "animated.html");
-    Url::from_file_path(&fixture).map_err(|_| format!("fixture not found: {}", fixture.display()))
+    Url::parse("about:blank").map_err(|error| format!("invalid default URL: {error}"))
 }
 
 pub fn resolve_url_argument(argument: &str) -> Result<Url, String> {

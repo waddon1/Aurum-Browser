@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=Aurum Browser
+Comment=A native Rust browser powered by Servo
+Exec=aurum-browser %U
+Icon=io.github.waddon1.AurumBrowser
+Terminal=false
+Type=Application
+Categories=Network;WebBrowser;
+MimeType=text/html;application/xhtml+xml;x-scheme-handler/http;x-scheme-handler/https;
+StartupNotify=true

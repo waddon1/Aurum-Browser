@@ -4,3 +4,9 @@
 *.swp
 *.tmp
 .DS_Store
+/.flatpak-builder
+/.flatpak-repo
+/flatpak-build
+/flatpak-repo
+/packaging/flatpak/stage/
+*.flatpak
