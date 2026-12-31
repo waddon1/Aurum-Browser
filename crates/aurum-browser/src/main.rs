@@ -1,10 +1,13 @@
+mod dns_proxy;
 mod external_surface;
 mod keyutils;
 
+use std::net::SocketAddr;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 
 use demo_support::{DemoStatus, RenderPath};
+use dns_proxy::DnsProxy;
 use euclid::Scale;
 use external_surface::external_surface;
 use grafting::servo::{
@@ -16,7 +19,8 @@ use rustls::crypto::aws_lc_rs;
 use servo::{
     DevicePoint, EventLoopWaker, InputEvent, MouseButton as ServoMouseButton, MouseButtonAction,
     MouseButtonEvent, MouseLeftViewportEvent, MouseMoveEvent, RenderingContext, Servo,
-    ServoBuilder, WebView, WebViewBuilder, WebViewDelegate, WheelDelta, WheelEvent, WheelMode,
+    Preferences, ServoBuilder, WebView, WebViewBuilder, WebViewDelegate, WheelDelta, WheelEvent,
+    WheelMode,
 };
 use tokio::sync::watch;
 use url::Url;
@@ -118,6 +122,7 @@ struct ServoState {
     queue: wgpu::Queue,
     viewport: PhysicalSize<u32>,
     status: DemoStatus,
+    last_pixel_state: Option<bool>,
 }
 
 impl ServoState {
@@ -128,6 +133,7 @@ impl ServoState {
         scale_factor: f64,
         initial_url: Url,
         event_loop_waker: Box<dyn EventLoopWaker>,
+        dns_proxy_addr: Option<SocketAddr>,
     ) -> Result<Self, String> {
         let force_cpu = std::env::var_os("AURUM_FORCE_CPU_READBACK").is_some();
         let gpu_result = if force_cpu {
@@ -166,7 +172,16 @@ impl ServoState {
             }
         };
 
+        let mut preferences = Preferences::default();
+        if let Some(proxy_address) = dns_proxy_addr {
+            let proxy_uri = format!("http://{proxy_address}");
+            preferences.network_http_proxy_uri = proxy_uri.clone();
+            preferences.network_https_proxy_uri = proxy_uri;
+            preferences.network_http_no_proxy = "localhost,127.0.0.1,::1".to_owned();
+            eprintln!("[aurum/dns] Servo HTTP and HTTPS traffic routed through Quad9 proxy");
+        }
         let servo = ServoBuilder::default()
+            .preferences(preferences)
             .event_loop_waker(event_loop_waker)
             .build();
         servo.setup_logging();
@@ -185,6 +200,7 @@ impl ServoState {
             queue,
             viewport,
             status,
+            last_pixel_state: None,
         })
     }
 
@@ -204,6 +220,24 @@ impl ServoState {
                 capture.present();
                 let rgba = capture.take_frame()?;
                 let (width, height) = rgba.dimensions();
+                if std::env::var_os("AURUM_FRAME_TRACE").is_some() {
+                    let pixels = rgba.as_raw();
+                    let non_black_pixels = pixels
+                        .chunks_exact(4)
+                        .filter(|pixel| pixel[0] > 8 || pixel[1] > 8 || pixel[2] > 8)
+                        .count();
+                    let has_content = non_black_pixels > 0;
+                    if self.last_pixel_state != Some(has_content) {
+                        let checksum = pixels.iter().fold(0xcbf29ce484222325_u64, |hash, byte| {
+                            (hash ^ u64::from(*byte)).wrapping_mul(0x100000001b3)
+                        });
+                        eprintln!(
+                            "[aurum/render] CPU frame pixels: non_black={non_black_pixels}/{} checksum={checksum:016x}",
+                            width as u64 * height as u64
+                        );
+                    }
+                    self.last_pixel_state = Some(has_content);
+                }
                 self.status
                     .set_frame(RenderPath::CpuReadback, width, height);
                 let texture = self.device.create_texture(&wgpu::TextureDescriptor {
@@ -289,6 +323,8 @@ struct ServoXilemApp {
     initial_url: Url,
     servo_waker: ProxyWaker,
     servo_failed: bool,
+    dns_proxy_addr: Option<SocketAddr>,
+    _dns_proxy: Option<DnsProxy>,
 
     cursor_position: PhysicalPosition<f64>,
     modifiers: ModifiersState,
@@ -323,6 +359,7 @@ impl ServoXilemApp {
             scale_factor,
             self.initial_url.clone(),
             Box::new(self.servo_waker.clone()),
+            self.dns_proxy_addr,
         ) {
             Ok(state) => self.servo_state = Some(state),
             Err(err) => {
@@ -550,6 +587,20 @@ fn main() -> Result<(), EventLoopError> {
     let initial_url = demo_support::resolve_initial_url(env!("CARGO_MANIFEST_DIR"))
         .expect("failed to resolve initial URL");
 
+    let dns_mode = std::env::var("AURUM_DNS_MODE").unwrap_or_else(|_| "quad9".to_owned());
+    let dns_proxy = match dns_mode.to_ascii_lowercase().as_str() {
+        "system" => {
+            eprintln!("[aurum/dns] using system DNS because AURUM_DNS_MODE=system");
+            None
+        }
+        "quad9" => Some(
+            DnsProxy::start()
+                .unwrap_or_else(|error| panic!("could not start encrypted Quad9 DNS: {error}")),
+        ),
+        other => panic!("unsupported AURUM_DNS_MODE={other}; use 'quad9' or 'system'"),
+    };
+    let dns_proxy_addr = dns_proxy.as_ref().map(DnsProxy::address);
+
     #[cfg(target_os = "windows")]
     unsafe {
         std::env::set_var("WGPU_BACKEND", "dx12");
@@ -597,6 +648,8 @@ fn main() -> Result<(), EventLoopError> {
         initial_url,
         servo_waker,
         servo_failed: false,
+        dns_proxy_addr,
+        _dns_proxy: dns_proxy,
         cursor_position: PhysicalPosition::new(0.0, 0.0),
         modifiers: ModifiersState::default(),
         cursor_in_viewport: false,
