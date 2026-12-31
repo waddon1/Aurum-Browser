@@ -15,6 +15,8 @@
 - [ ] Complete and runtime-verify pointer, keyboard, wheel, focus, and resize forwarding.
 - [ ] Show loading, navigation failure, and renderer crash states.
 - [ ] Verify a real website loads and remains interactive in a Wayland session.
+- [ ] Runtime-test native and webpage clipboard copy/paste on Wayland and XWayland.
+- [ ] Verify Quad9 DoQ resolution and DoH3 fallback from a Flatpak session.
 
 **Exit condition:** a user can launch the application, enter a URL, load a website, interact with it, resize the window, and navigate back/forward without relying on a separate Servo window.
 
@@ -39,7 +41,8 @@
 ## Phase 4 — Flatpak
 
 - [ ] Build a reproducible Flatpak manifest from pinned sources.
-- [ ] Declare only required permissions and runtime dependencies.
+- [x] Declare Wayland plus X11 fallback sockets for clipboard compatibility (review permission scope before Flathub submission).
+- [ ] Declare only required remaining permissions and runtime dependencies.
 - [ ] Test Wayland display access, GPU access, networking, fonts, downloads, and file chooser behavior.
 - [ ] Verify clean install, launch, update, and uninstall.
 - [ ] Keep Flatpak as the only supported distribution format.
