@@ -19,8 +19,7 @@ const QUAD9_HOST: &str = "dns.quad9.net";
 const MAX_HEADER_BYTES: usize = 64 * 1024;
 
 fn encode_base64(input: &[u8]) -> String {
-    const TABLE: &[u8; 64] =
-        b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
     let mut output = String::with_capacity(input.len().div_ceil(3) * 4);
     for chunk in input.chunks(3) {
@@ -73,8 +72,10 @@ impl DnsProxy {
             .iter()
             .map(|byte| format!("{byte:02x}"))
             .collect::<String>();
-        let expected_auth: Arc<str> =
-            Arc::from(format!("Basic {}", encode_base64(format!("aurum:{token}").as_bytes())));
+        let expected_auth: Arc<str> = Arc::from(format!(
+            "Basic {}",
+            encode_base64(format!("aurum:{token}").as_bytes())
+        ));
         let (shutdown_tx, shutdown_rx) = oneshot::channel();
 
         thread::Builder::new()
