@@ -505,7 +505,7 @@ impl ApplicationHandler<MasonryUserEvent> for ServoXilemApp {
                     "[aurum/render] frame ready: {}x{} ({:?})",
                     size.width,
                     size.height,
-                    match ss.pipeline {
+                    match &ss.pipeline {
                         Pipeline::Gpu(_) => "gpu-import",
                         Pipeline::Cpu(_) => "cpu-readback",
                     }
