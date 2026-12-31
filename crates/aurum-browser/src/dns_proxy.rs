@@ -5,8 +5,6 @@ use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
-use base64::Engine;
-use base64::engine::general_purpose::STANDARD as BASE64;
 use hickory_resolver::config::{NameServerConfig, ResolverConfig};
 use hickory_resolver::net::runtime::TokioRuntimeProvider;
 use hickory_resolver::{Resolver, TokioResolver};
@@ -19,6 +17,37 @@ use url::Url;
 const QUAD9_IPV4: Ipv4Addr = Ipv4Addr::new(9, 9, 9, 9);
 const QUAD9_HOST: &str = "dns.quad9.net";
 const MAX_HEADER_BYTES: usize = 64 * 1024;
+
+fn encode_base64(input: &[u8]) -> String {
+    const TABLE: &[u8; 64] =
+        b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+    let mut output = String::with_capacity(input.len().div_ceil(3) * 4);
+    for chunk in input.chunks(3) {
+        let first = u32::from(chunk[0]);
+        let second = chunk.get(1).copied().map(u32::from);
+        let third = chunk.get(2).copied().map(u32::from);
+        let bits = (first << 16) | (second.unwrap_or(0) << 8) | third.unwrap_or(0);
+
+        output.push(TABLE[((bits >> 18) & 0x3f) as usize] as char);
+        output.push(TABLE[((bits >> 12) & 0x3f) as usize] as char);
+        output.push(second.map_or('=', |_| TABLE[((bits >> 6) & 0x3f) as usize] as char));
+        output.push(third.map_or('=', |_| TABLE[(bits & 0x3f) as usize] as char));
+    }
+    output
+}
+
+#[cfg(test)]
+mod tests {
+    use super::encode_base64;
+
+    #[test]
+    fn proxy_credentials_use_standard_base64() {
+        assert_eq!(encode_base64(b"aurum:abc"), "YXVydW06YWJj");
+        assert_eq!(encode_base64(b"f"), "Zg==");
+        assert_eq!(encode_base64(b"fo"), "Zm8=");
+    }
+}
 
 pub struct DnsProxy {
     address: SocketAddr,
@@ -45,7 +74,7 @@ impl DnsProxy {
             .map(|byte| format!("{byte:02x}"))
             .collect::<String>();
         let expected_auth: Arc<str> =
-            Arc::from(format!("Basic {}", BASE64.encode(format!("aurum:{token}"))));
+            Arc::from(format!("Basic {}", encode_base64(format!("aurum:{token}").as_bytes())));
         let (shutdown_tx, shutdown_rx) = oneshot::channel();
 
         thread::Builder::new()
