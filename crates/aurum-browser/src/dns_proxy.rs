@@ -97,7 +97,7 @@ impl DnsProxy {
                     let listener = TcpListener::from_std(listener).map_err(|error| {
                         format!("failed to start local proxy listener: {error}")
                     })?;
-                    let resolvers = Quad9Resolvers::new();
+                    let resolvers = Quad9Resolvers::new()?;
                     tokio::select! {
                         _ = shutdown_rx => Ok(()),
                         result = serve(listener, resolvers, expected_auth) => result,
@@ -140,7 +140,7 @@ struct Quad9Resolvers {
 }
 
 impl Quad9Resolvers {
-    fn new() -> Self {
+    fn new() -> Result<Self, String> {
         let ip = IpAddr::V4(QUAD9_IPV4);
         let server_name: Arc<str> = Arc::from(QUAD9_HOST);
 
@@ -159,12 +159,14 @@ impl Quad9Resolvers {
             )],
         );
 
-        let doq =
-            Resolver::builder_with_config(doq_config, TokioRuntimeProvider::default()).build();
-        let doh3 =
-            Resolver::builder_with_config(doh3_config, TokioRuntimeProvider::default()).build();
+        let doq = Resolver::builder_with_config(doq_config, TokioRuntimeProvider::default())
+            .build()
+            .map_err(|error| format!("could not configure Quad9 DNS-over-QUIC: {error}"))?;
+        let doh3 = Resolver::builder_with_config(doh3_config, TokioRuntimeProvider::default())
+            .build()
+            .map_err(|error| format!("could not configure Quad9 DNS-over-HTTP/3: {error}"))?;
 
-        Self { doq, doh3 }
+        Ok(Self { doq, doh3 })
     }
 
     async fn resolve(&self, host: &str) -> Result<Vec<IpAddr>, String> {
