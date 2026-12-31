@@ -40,21 +40,17 @@ struct AppState {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum SearchEngine {
-    Google,
-    DuckDuckGo,
-    Bing,
     Brave,
+    Ecosia,
 }
 
 impl SearchEngine {
-    const ALL: [Self; 4] = [Self::Google, Self::DuckDuckGo, Self::Bing, Self::Brave];
+    const ALL: [Self; 2] = [Self::Brave, Self::Ecosia];
 
     fn name(self) -> &'static str {
         match self {
-            Self::Google => "Google",
-            Self::DuckDuckGo => "DuckDuckGo",
-            Self::Bing => "Bing",
-            Self::Brave => "Brave",
+            Self::Brave => "Brave Search",
+            Self::Ecosia => "Ecosia",
         }
     }
 
@@ -65,10 +61,8 @@ impl SearchEngine {
 
     fn search_url(self, query: &str) -> Result<Url, url::ParseError> {
         let base = match self {
-            Self::Google => "https://www.google.com/search",
-            Self::DuckDuckGo => "https://duckduckgo.com/",
-            Self::Bing => "https://www.bing.com/search",
             Self::Brave => "https://search.brave.com/search",
+            Self::Ecosia => "https://www.ecosia.org/search",
         };
         let mut url = Url::parse(base)?;
         url.query_pairs_mut().append_pair("q", query);
@@ -646,7 +640,7 @@ mod navigation_url_tests {
     #[test]
     fn adds_https_to_bare_domains() {
         assert_eq!(
-            parse_navigation_input("google.com", SearchEngine::Google).unwrap().as_str(),
+            parse_navigation_input("google.com", SearchEngine::Brave).unwrap().as_str(),
             "https://google.com/"
         );
     }
@@ -654,7 +648,7 @@ mod navigation_url_tests {
     #[test]
     fn trims_pasted_whitespace() {
         assert_eq!(
-            parse_navigation_input("  https://example.com/path  ", SearchEngine::Google)
+            parse_navigation_input("  https://example.com/path  ", SearchEngine::Brave)
                 .unwrap()
                 .as_str(),
             "https://example.com/path"
@@ -664,20 +658,20 @@ mod navigation_url_tests {
     #[test]
     fn preserves_explicit_http_and_https_schemes() {
         assert_eq!(
-            parse_navigation_input("http://example.com", SearchEngine::Google).unwrap().scheme(),
+            parse_navigation_input("http://example.com", SearchEngine::Brave).unwrap().scheme(),
             "http"
         );
         assert_eq!(
-            parse_navigation_input("https://example.com", SearchEngine::Google).unwrap().scheme(),
+            parse_navigation_input("https://example.com", SearchEngine::Brave).unwrap().scheme(),
             "https"
         );
     }
 
     #[test]
     fn searches_plain_text_with_selected_engine() {
-        let url = parse_navigation_input("rust programming language", SearchEngine::DuckDuckGo)
+        let url = parse_navigation_input("rust programming language", SearchEngine::Ecosia)
             .unwrap();
-        assert_eq!(url.host_str(), Some("duckduckgo.com"));
+        assert_eq!(url.host_str(), Some("www.ecosia.org"));
         assert_eq!(
             url.query_pairs().find(|(key, _)| key == "q").unwrap().1,
             "rust programming language"
@@ -693,7 +687,7 @@ mod navigation_url_tests {
     #[test]
     fn supports_localhost_ports_without_a_scheme() {
         assert_eq!(
-            parse_navigation_input("localhost:8080", SearchEngine::Google).unwrap().as_str(),
+            parse_navigation_input("localhost:8080", SearchEngine::Brave).unwrap().as_str(),
             "https://localhost:8080/"
         );
     }
@@ -732,7 +726,7 @@ fn main() -> Result<(), EventLoopError> {
     let app_state = AppState {
         nav_input: initial_url.to_string(),
         status: String::from("Servo loading…"),
-        search_engine: SearchEngine::Google,
+        search_engine: SearchEngine::Brave,
     };
 
     let window_options = WindowOptions::new("Aurum Browser")
