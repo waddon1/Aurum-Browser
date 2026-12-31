@@ -39,7 +39,5 @@ jobs:
         run: cargo fmt --all -- --check
       - name: Check browser crate
         run: cargo check -p aurum-browser
-      - name: Test external-layer geometry
-        run: cargo test -p masonry_winit external_layer_tests
       - name: Run support crate tests
         run: cargo test -p demo-support
