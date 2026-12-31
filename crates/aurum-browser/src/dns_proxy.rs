@@ -1,8 +1,12 @@
+use std::fs::File;
+use std::io::Read;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener as StdTcpListener};
 use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD as BASE64;
 use hickory_resolver::config::{NameServerConfig, ResolverConfig};
 use hickory_resolver::net::runtime::TokioRuntimeProvider;
 use hickory_resolver::{Resolver, TokioResolver};
@@ -19,6 +23,7 @@ const MAX_HEADER_BYTES: usize = 64 * 1024;
 pub struct DnsProxy {
     address: SocketAddr,
     shutdown: Option<oneshot::Sender<()>>,
+    token: String,
 }
 
 impl DnsProxy {
@@ -31,6 +36,16 @@ impl DnsProxy {
         let address = listener
             .local_addr()
             .map_err(|error| format!("could not read the browser DNS proxy address: {error}"))?;
+        let mut token_bytes = [0_u8; 32];
+        File::open("/dev/urandom")
+            .and_then(|mut random| random.read_exact(&mut token_bytes))
+            .map_err(|error| format!("could not create a private proxy credential: {error}"))?;
+        let token = token_bytes
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>();
+        let expected_auth: Arc<str> =
+            Arc::from(format!("Basic {}", BASE64.encode(format!("aurum:{token}"))));
         let (shutdown_tx, shutdown_rx) = oneshot::channel();
 
         thread::Builder::new()
@@ -54,7 +69,7 @@ impl DnsProxy {
                     let resolvers = Quad9Resolvers::new();
                     tokio::select! {
                         _ = shutdown_rx => Ok(()),
-                        result = serve(listener, resolvers) => result,
+                        result = serve(listener, resolvers, expected_auth) => result,
                     }
                 });
 
@@ -71,11 +86,12 @@ impl DnsProxy {
         Ok(Self {
             address,
             shutdown: Some(shutdown_tx),
+            token,
         })
     }
 
-    pub fn address(&self) -> SocketAddr {
-        self.address
+    pub fn proxy_uri(&self) -> String {
+        format!("http://aurum:{}@{}", self.token, self.address)
     }
 }
 
@@ -151,7 +167,11 @@ async fn lookup(resolver: &TokioResolver, host: &str) -> Result<Vec<IpAddr>, Str
     Ok(result.iter().collect())
 }
 
-async fn serve(listener: TcpListener, resolvers: Quad9Resolvers) -> Result<(), String> {
+async fn serve(
+    listener: TcpListener,
+    resolvers: Quad9Resolvers,
+    expected_auth: Arc<str>,
+) -> Result<(), String> {
     let resolvers = Arc::new(resolvers);
     loop {
         let (client, peer) = listener
@@ -159,8 +179,9 @@ async fn serve(listener: TcpListener, resolvers: Quad9Resolvers) -> Result<(), S
             .await
             .map_err(|error| format!("proxy accept failed: {error}"))?;
         let resolvers = resolvers.clone();
+        let expected_auth = expected_auth.clone();
         tokio::spawn(async move {
-            if let Err(error) = handle_connection(client, resolvers).await {
+            if let Err(error) = handle_connection(client, resolvers, expected_auth).await {
                 eprintln!("[aurum/dns] proxy request from {peer} failed: {error}");
             }
         });
@@ -170,13 +191,28 @@ async fn serve(listener: TcpListener, resolvers: Quad9Resolvers) -> Result<(), S
 async fn handle_connection(
     mut client: TcpStream,
     resolvers: Arc<Quad9Resolvers>,
+    expected_auth: Arc<str>,
 ) -> Result<(), String> {
     let (head, remainder) = read_header(&mut client)
         .await
         .map_err(|error| format!("could not read proxy request: {error}"))?;
     let head_text = std::str::from_utf8(&head)
         .map_err(|_| "proxy request headers were not valid UTF-8".to_owned())?;
-    let mut lines = head_text.split("\r\n");
+    let supplied_auth = head_text.lines().find_map(|line| {
+        let (name, value) = line.split_once(':')?;
+        name.eq_ignore_ascii_case("proxy-authorization")
+            .then(|| value.trim())
+    });
+    if supplied_auth != Some(expected_auth.as_ref()) {
+        client
+            .write_all(
+                b"HTTP/1.1 407 Proxy Authentication Required\\r\\nProxy-Authenticate: Basic realm=\"Aurum DNS proxy\"\\r\\nConnection: close\\r\\nContent-Length: 0\\r\\n\\r\\n",
+            )
+            .await
+            .map_err(|error| format!("could not reject unauthorised proxy request: {error}"))?;
+        return Err("proxy request did not include the private browser credential".into());
+    }
+    let mut lines = head_text.split("\\r\\n");
     let request_line = lines
         .next()
         .ok_or_else(|| "proxy request did not contain a request line".to_owned())?;
