@@ -55,7 +55,10 @@ impl SearchEngine {
     }
 
     fn next(self) -> Self {
-        let index = Self::ALL.iter().position(|engine| *engine == self).unwrap_or(0);
+        let index = Self::ALL
+            .iter()
+            .position(|engine| *engine == self)
+            .unwrap_or(0);
         Self::ALL[(index + 1) % Self::ALL.len()]
     }
 
@@ -96,17 +99,24 @@ fn app_logic(
             },
         )
         .on_enter(move |state: &mut AppState, _text: String| {
-            *nav_for_enter.lock().unwrap() =
-                Some(NavigationRequest::Navigate(state.nav_input.clone(), state.search_engine));
+            *nav_for_enter.lock().unwrap() = Some(NavigationRequest::Navigate(
+                state.nav_input.clone(),
+                state.search_engine,
+            ));
         })
         .flex(1.0),
         text_button("Go", move |state: &mut AppState| {
-            *nav_for_go.lock().unwrap() =
-                Some(NavigationRequest::Navigate(state.nav_input.clone(), state.search_engine));
+            *nav_for_go.lock().unwrap() = Some(NavigationRequest::Navigate(
+                state.nav_input.clone(),
+                state.search_engine,
+            ));
         }),
-        text_button("Search: ".to_owned() + state.search_engine.name(), |state: &mut AppState| {
-            state.search_engine = state.search_engine.next();
-        }),
+        text_button(
+            "Search: ".to_owned() + state.search_engine.name(),
+            |state: &mut AppState| {
+                state.search_engine = state.search_engine.next();
+            },
+        ),
         text_button("Back", move |_state: &mut AppState| {
             *nav_for_back.lock().unwrap() = Some(NavigationRequest::Back);
         }),
@@ -611,7 +621,10 @@ impl ApplicationHandler<MasonryUserEvent> for ServoXilemApp {
     }
 }
 
-fn parse_navigation_input(input: &str, search_engine: SearchEngine) -> Result<Url, url::ParseError> {
+fn parse_navigation_input(
+    input: &str,
+    search_engine: SearchEngine,
+) -> Result<Url, url::ParseError> {
     let input = input.trim();
 
     if input.contains("://")
@@ -623,8 +636,10 @@ fn parse_navigation_input(input: &str, search_engine: SearchEngine) -> Result<Ur
     }
 
     let looks_like_host = !input.chars().any(char::is_whitespace)
-        && (input.contains('.') || input.starts_with("localhost:")
-            || input.starts_with("127.0.0.1:") || input.starts_with("[::1]:"));
+        && (input.contains('.')
+            || input.starts_with("localhost:")
+            || input.starts_with("127.0.0.1:")
+            || input.starts_with("[::1]:"));
 
     if looks_like_host {
         Url::parse(&format!("https://{input}"))
@@ -635,12 +650,14 @@ fn parse_navigation_input(input: &str, search_engine: SearchEngine) -> Result<Ur
 
 #[cfg(test)]
 mod navigation_url_tests {
-    use super::{parse_navigation_input, SearchEngine};
+    use super::{SearchEngine, parse_navigation_input};
 
     #[test]
     fn adds_https_to_bare_domains() {
         assert_eq!(
-            parse_navigation_input("google.com", SearchEngine::Brave).unwrap().as_str(),
+            parse_navigation_input("google.com", SearchEngine::Brave)
+                .unwrap()
+                .as_str(),
             "https://google.com/"
         );
     }
@@ -658,19 +675,23 @@ mod navigation_url_tests {
     #[test]
     fn preserves_explicit_http_and_https_schemes() {
         assert_eq!(
-            parse_navigation_input("http://example.com", SearchEngine::Brave).unwrap().scheme(),
+            parse_navigation_input("http://example.com", SearchEngine::Brave)
+                .unwrap()
+                .scheme(),
             "http"
         );
         assert_eq!(
-            parse_navigation_input("https://example.com", SearchEngine::Brave).unwrap().scheme(),
+            parse_navigation_input("https://example.com", SearchEngine::Brave)
+                .unwrap()
+                .scheme(),
             "https"
         );
     }
 
     #[test]
     fn searches_plain_text_with_selected_engine() {
-        let url = parse_navigation_input("rust programming language", SearchEngine::Ecosia)
-            .unwrap();
+        let url =
+            parse_navigation_input("rust programming language", SearchEngine::Ecosia).unwrap();
         assert_eq!(url.host_str(), Some("www.ecosia.org"));
         assert_eq!(
             url.query_pairs().find(|(key, _)| key == "q").unwrap().1,
@@ -687,7 +708,9 @@ mod navigation_url_tests {
     #[test]
     fn supports_localhost_ports_without_a_scheme() {
         assert_eq!(
-            parse_navigation_input("localhost:8080", SearchEngine::Brave).unwrap().as_str(),
+            parse_navigation_input("localhost:8080", SearchEngine::Brave)
+                .unwrap()
+                .as_str(),
             "https://localhost:8080/"
         );
     }
