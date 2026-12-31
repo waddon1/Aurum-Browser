@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 use std::collections::{HashMap, HashSet};
+use std::error::Error;
 use std::fmt::Debug;
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, mpsc};
@@ -37,6 +38,63 @@ use crate::app::{
 };
 use crate::app_driver::WindowId;
 use crate::vello_util::{RenderContext, RenderSurface};
+
+/// Clipboard adapter backed by arboard's Wayland data-control implementation.
+/// copypasta's Linux ClipboardContext is X11-only and otherwise falls back to
+/// a no-op context in this application.
+struct ArboardClipboardContext(arboard::Clipboard);
+
+impl ClipboardProvider for ArboardClipboardContext {
+    fn get_contents(&mut self) -> Result<String, Box<dyn Error + Send + Sync>> {
+        self.0
+            .get_text()
+            .map_err(|error| Box::new(error) as Box<dyn Error + Send + Sync>)
+    }
+
+    fn set_contents(&mut self, text: String) -> Result<(), Box<dyn Error + Send + Sync>> {
+        self.0
+            .set_text(text)
+            .map_err(|error| Box::new(error) as Box<dyn Error + Send + Sync>)
+    }
+}
+
+fn create_clipboard_context() -> Box<dyn ClipboardProvider> {
+    #[cfg(target_os = "linux")]
+    {
+        match arboard::Clipboard::new() {
+            Ok(context) => {
+                tracing::info!("Using arboard clipboard backend (Wayland data-control/X11)");
+                return Box::new(ArboardClipboardContext(context));
+            }
+            Err(error) => {
+                tracing::warn!(?error, "arboard clipboard initialisation failed");
+            }
+        }
+
+        match ClipboardContext::new() {
+            Ok(context) => {
+                tracing::info!("Using copypasta X11 clipboard fallback");
+                return Box::new(context);
+            }
+            Err(error) => {
+                tracing::error!(?error, "All system clipboard backends failed; clipboard is unavailable");
+                return Box::new(NopClipboardContext);
+            }
+        }
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    {
+        match ClipboardContext::new() {
+            Ok(context) => Box::new(context),
+            Err(error) => {
+                tracing::error!(?error, "System clipboard initialisation failed");
+                Box::new(NopClipboardContext)
+            }
+        }
+    }
+}
+
 
 /// The custom event type that we inject into winit's [`EventLoop`](winit::event_loop::EventLoop).
 ///
@@ -407,15 +465,7 @@ impl MasonryState {
 
         let (signal_sender, signal_receiver) = mpsc::channel::<(WindowId, RenderRootSignal)>();
 
-        let clipboard_cx =
-            ClipboardContext::new().map(|cx| -> Box<dyn ClipboardProvider> { Box::new(cx) });
-        let clipboard_cx = if cfg!(target_os = "linux") {
-            // If we're running on Linux, we might fail to get the clipboard context because
-            // we're using Wayland, so we fall back to NopClipboardContext to be safe.
-            clipboard_cx.unwrap_or_else(|_| Box::new(NopClipboardContext))
-        } else {
-            clipboard_cx.unwrap()
-        };
+        let clipboard_cx = create_clipboard_context();
 
         Self {
             is_suspended: true,
@@ -1136,7 +1186,9 @@ impl MasonryState {
                     handle.set_ime_cursor_area(position, size);
                 }
                 RenderRootSignal::ClipboardStore(text) => {
-                    self.clipboard_cx.set_contents(text).unwrap();
+                    if let Err(error) = self.clipboard_cx.set_contents(text) {
+                        tracing::warn!(?error, "Unable to write clipboard contents");
+                    }
                 }
                 RenderRootSignal::RequestRedraw => {
                     need_redraw.insert(*handle_id);
