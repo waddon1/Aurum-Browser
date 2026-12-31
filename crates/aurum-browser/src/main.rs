@@ -509,8 +509,7 @@ impl ApplicationHandler<MasonryUserEvent> for ServoXilemApp {
             if let Some(request) = self.nav_request.lock().unwrap().take() {
                 match request {
                     NavigationRequest::Navigate(raw_url) => {
-                        let url = Url::parse(&raw_url)
-                            .or_else(|_| Url::parse(&format!("https://{raw_url}")));
+                        let url = parse_navigation_url(&raw_url);
                         match url {
                             Ok(url) => ss.webview.load(url),
                             Err(_) => eprintln!("invalid URL: {raw_url}"),
@@ -573,6 +572,66 @@ impl ApplicationHandler<MasonryUserEvent> for ServoXilemApp {
 
     fn memory_warning(&mut self, event_loop: &ActiveEventLoop) {
         self.masonry_state.handle_memory_warning(event_loop);
+    }
+}
+
+fn parse_navigation_url(input: &str) -> Result<Url, url::ParseError> {
+    let input = input.trim();
+
+    // Keep explicit schemes intact, but treat ordinary hostnames and
+    // host:port inputs as HTTPS URLs. Trimming also avoids constructing
+    // malformed URLs when users paste a link with surrounding whitespace.
+    if input.contains("://")
+        || input.starts_with("about:")
+        || input.starts_with("data:")
+        || input.starts_with("file:")
+    {
+        Url::parse(input)
+    } else {
+        Url::parse(&format!("https://{input}"))
+    }
+}
+
+#[cfg(test)]
+mod navigation_url_tests {
+    use super::parse_navigation_url;
+
+    #[test]
+    fn adds_https_to_bare_domains() {
+        assert_eq!(
+            parse_navigation_url("google.com").unwrap().as_str(),
+            "https://google.com/"
+        );
+    }
+
+    #[test]
+    fn trims_pasted_whitespace() {
+        assert_eq!(
+            parse_navigation_url("  https://example.com/path  ")
+                .unwrap()
+                .as_str(),
+            "https://example.com/path"
+        );
+    }
+
+    #[test]
+    fn preserves_explicit_http_and_https_schemes() {
+        assert_eq!(
+            parse_navigation_url("http://example.com").unwrap().scheme(),
+            "http"
+        );
+        assert_eq!(
+            parse_navigation_url("https://example.com").unwrap().scheme(),
+            "https"
+        );
+    }
+
+    #[test]
+    fn supports_localhost_ports_without_a_scheme() {
+        assert_eq!(
+            parse_navigation_url("localhost:8080").unwrap().as_str(),
+            "https://localhost:8080/"
+        );
     }
 }
 
