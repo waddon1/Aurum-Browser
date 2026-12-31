@@ -47,6 +47,14 @@ Before treating the integration as reproducible, record the exact upstream commi
 
 Performance claims must be based on repeatable measurements against established browsers using the same websites, machine, display scale, GPU backend, and test procedure. Do not claim to be the fastest browser without such evidence.
 
+## Clipboard and browser DNS
+
+On Linux, the native UI clipboard uses a Wayland-aware backend with XWayland fallback. Servo's built-in clipboard backend uses the same Wayland-capable arboard feature. Flatpak must expose the Wayland socket and the X11 socket so that XWayland remains available on compositors without the data-control protocol.
+
+By default, HTTP and HTTPS requests made through Servo's proxy preferences are routed to a loopback-only browser proxy. The proxy resolves destination names using Quad9 DoQ first and DoH3 second, bootstrapping Quad9 with its published resolver IP and authenticating the service name as `dns.quad9.net`. If both encrypted transports fail, the connection fails rather than falling back to plaintext DNS. Set `AURUM_DNS_MODE=system` to opt out and use Servo's normal system resolver/proxy configuration.
+
+This proxy covers the Servo HTTP/HTTPS connector path. It must not be described as complete network-egress isolation: WebRTC, direct UDP, and any networking APIs that bypass Servo's HTTP proxy require separate work and runtime verification.
+
 ## Security boundaries
 
 Servo's web content is untrusted. Keep privileged browser UI and content-facing code separated. Do not expose arbitrary native callbacks to web content. Permission prompts, downloads, certificate failures, and external protocol launches must be explicit user-mediated actions before they are considered complete.
