@@ -77,7 +77,10 @@ fn create_clipboard_context() -> Box<dyn ClipboardProvider> {
                 return Box::new(context);
             }
             Err(error) => {
-                tracing::error!(?error, "All system clipboard backends failed; clipboard is unavailable");
+                tracing::error!(
+                    ?error,
+                    "All system clipboard backends failed; clipboard is unavailable"
+                );
                 return Box::new(NopClipboardContext);
             }
         }
@@ -94,7 +97,6 @@ fn create_clipboard_context() -> Box<dyn ClipboardProvider> {
         }
     }
 }
-
 
 /// The custom event type that we inject into winit's [`EventLoop`](winit::event_loop::EventLoop).
 ///
