@@ -29,6 +29,8 @@ impl Widget for ExternalSurface {
         _props: &mut PropertiesMut<'_>,
         _interval: u64,
     ) {
+        // Masonry resets paint-layer mode before each paint pass. Keep this
+        // widget dirty so its External layer is re-registered on every frame.
         ctx.request_anim_frame();
         ctx.request_paint_only();
     }
