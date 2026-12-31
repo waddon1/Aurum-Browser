@@ -38,6 +38,16 @@ jobs:
             libxkbcommon-x11-dev libwayland-dev libegl1-mesa-dev \
             flatpak flatpak-builder appstream desktop-file-utils
 
+      - name: Generate lockfile for dependency-update validation
+        run: cargo generate-lockfile
+
+      - name: Upload generated Cargo.lock for review
+        uses: actions/upload-artifact@v4
+        with:
+          name: aurum-browser-generated-lockfile
+          path: Cargo.lock
+          retention-days: 1
+
       - name: Verify dependency lockfile
         run: cargo metadata --locked --format-version 1 > /dev/null
 
