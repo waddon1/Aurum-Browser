@@ -35,14 +35,56 @@ use xilem::{EventLoop, WidgetView, WindowOptions, Xilem};
 struct AppState {
     nav_input: String,
     status: String,
+    search_engine: SearchEngine,
+    tabs: Vec<String>,
+    active_tab: usize,
+    settings_open: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SearchEngine {
+    Brave,
+    Ecosia,
+}
+
+impl SearchEngine {
+    const ALL: [Self; 2] = [Self::Brave, Self::Ecosia];
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::Brave => "Brave Search",
+            Self::Ecosia => "Ecosia",
+        }
+    }
+
+    fn next(self) -> Self {
+        let index = Self::ALL
+            .iter()
+            .position(|engine| *engine == self)
+            .unwrap_or(0);
+        Self::ALL[(index + 1) % Self::ALL.len()]
+    }
+
+    fn search_url(self, query: &str) -> Result<Url, url::ParseError> {
+        let base = match self {
+            Self::Brave => "https://search.brave.com/search",
+            Self::Ecosia => "https://www.ecosia.org/search",
+        };
+        let mut url = Url::parse(base)?;
+        url.query_pairs_mut().append_pair("q", query);
+        Ok(url)
+    }
 }
 
 #[derive(Clone)]
 enum NavigationRequest {
-    Navigate(String),
+    Navigate(String, SearchEngine),
     Back,
     Forward,
     Reload,
+    NewTab,
+    SelectTab(usize),
+    CloseTab(usize),
 }
 
 fn app_logic(
@@ -55,6 +97,9 @@ fn app_logic(
     let nav_for_back = nav_request.clone();
     let nav_for_forward = nav_request.clone();
     let nav_for_reload = nav_request.clone();
+    let nav_for_new_tab = nav_request.clone();
+    let nav_for_select_tab = nav_request.clone();
+    let nav_for_close_tab = nav_request.clone();
     let nav_bar = flex_row((
         text_input(
             state.nav_input.clone(),
@@ -63,14 +108,24 @@ fn app_logic(
             },
         )
         .on_enter(move |state: &mut AppState, _text: String| {
-            *nav_for_enter.lock().unwrap() =
-                Some(NavigationRequest::Navigate(state.nav_input.clone()));
+            *nav_for_enter.lock().unwrap() = Some(NavigationRequest::Navigate(
+                state.nav_input.clone(),
+                state.search_engine,
+            ));
         })
         .flex(1.0),
         text_button("Go", move |state: &mut AppState| {
-            *nav_for_go.lock().unwrap() =
-                Some(NavigationRequest::Navigate(state.nav_input.clone()));
+            *nav_for_go.lock().unwrap() = Some(NavigationRequest::Navigate(
+                state.nav_input.clone(),
+                state.search_engine,
+            ));
         }),
+        text_button(
+            "Search: ".to_owned() + state.search_engine.name(),
+            |state: &mut AppState| {
+                state.search_engine = state.search_engine.next();
+            },
+        ),
         text_button("Back", move |_state: &mut AppState| {
             *nav_for_back.lock().unwrap() = Some(NavigationRequest::Back);
         }),
@@ -80,11 +135,78 @@ fn app_logic(
         text_button("Reload", move |_state: &mut AppState| {
             *nav_for_reload.lock().unwrap() = Some(NavigationRequest::Reload);
         }),
+        text_button("Settings", |state: &mut AppState| {
+            state.settings_open = !state.settings_open;
+        }),
     ));
+
+    let tabs_bar = flex_row(
+        state
+            .tabs
+            .iter()
+            .enumerate()
+            .map(|(index, name)| {
+                let select = nav_for_select_tab.clone();
+                let close = nav_for_close_tab.clone();
+                let title = if index == state.active_tab {
+                    format!("● {name}")
+                } else {
+                    name.clone()
+                };
+                flex_row((
+                    text_button(title, move |state: &mut AppState| {
+                        state.active_tab = index;
+                        *select.lock().unwrap() = Some(NavigationRequest::SelectTab(index));
+                    }),
+                    text_button("×", move |state: &mut AppState| {
+                        if state.tabs.len() > 1 && index < state.tabs.len() {
+                            state.tabs.remove(index);
+                            if state.active_tab >= state.tabs.len() {
+                                state.active_tab = state.tabs.len() - 1;
+                            } else if state.active_tab > index {
+                                state.active_tab -= 1;
+                            }
+                            *close.lock().unwrap() = Some(NavigationRequest::CloseTab(index));
+                        }
+                    }),
+                ))
+            })
+            .collect::<Vec<_>>(),
+    );
+    let new_tab = text_button("+", move |state: &mut AppState| {
+        state.tabs.push(format!("Tab {}", state.tabs.len() + 1));
+        state.active_tab = state.tabs.len() - 1;
+        *nav_for_new_tab.lock().unwrap() = Some(NavigationRequest::NewTab);
+    });
+
+    let settings_panel = if state.settings_open {
+        Some(flex_col((
+            label("Aurum Settings"),
+            label("General"),
+            label("Startup page: about:blank"),
+            label("Search"),
+            text_button(
+                format!("Default search engine: {}", state.search_engine.name()),
+                |state: &mut AppState| state.search_engine = state.search_engine.next(),
+            ),
+            label("Privacy & Security"),
+            label("Encrypted DNS: Quad9 DNS-over-QUIC with DNS-over-HTTP/3 fallback"),
+            label("Browser telemetry: disabled by default"),
+            label("Appearance"),
+            label("Native dark interface"),
+            text_button("Close settings", |state: &mut AppState| {
+                state.settings_open = false;
+            }),
+        )))
+    } else {
+        None
+    };
 
     fork(
         flex_col((
             nav_bar,
+            flex_row((tabs_bar, new_tab)),
+            settings_panel,
             label(state.status.clone()),
             external_surface().flex(1.0),
         )),
@@ -114,7 +236,10 @@ enum Pipeline {
 
 struct ServoState {
     servo: Servo,
-    webview: WebView,
+    webviews: Vec<WebView>,
+    active_tab: usize,
+    rendering_context: Rc<dyn RenderingContext>,
+    scale_factor: f32,
     pipeline: Pipeline,
     device: wgpu::Device,
     queue: wgpu::Queue,
@@ -183,7 +308,7 @@ impl ServoState {
             .build();
         servo.setup_logging();
 
-        let webview = WebViewBuilder::new(&servo, context)
+        let webview = WebViewBuilder::new(&servo, context.clone())
             .url(initial_url)
             .hidpi_scale_factor(Scale::new(scale_factor as f32))
             .delegate(Rc::new(DemoDelegate))
@@ -191,7 +316,10 @@ impl ServoState {
 
         Ok(Self {
             servo,
-            webview,
+            webviews: vec![webview],
+            active_tab: 0,
+            rendering_context: context,
+            scale_factor: scale_factor as f32,
             pipeline,
             device,
             queue,
@@ -199,6 +327,50 @@ impl ServoState {
             status,
             last_pixel_state: None,
         })
+    }
+
+    fn active_webview(&self) -> &WebView {
+        &self.webviews[self.active_tab]
+    }
+
+    fn new_tab(&mut self) {
+        let url = Url::parse("about:blank").expect("about:blank is a valid URL");
+        let webview = WebViewBuilder::new(&self.servo, self.rendering_context.clone())
+            .url(url)
+            .hidpi_scale_factor(Scale::new(self.scale_factor))
+            .delegate(Rc::new(DemoDelegate))
+            .build();
+        self.active_webview().hide();
+        self.webviews.push(webview);
+        self.active_tab = self.webviews.len() - 1;
+        self.active_webview().show();
+        self.active_webview().set_focused(true);
+    }
+
+    fn select_tab(&mut self, index: usize) {
+        if index >= self.webviews.len() || index == self.active_tab {
+            return;
+        }
+        self.active_webview().set_focused(false);
+        self.active_webview().hide();
+        self.active_tab = index;
+        self.active_webview().show();
+        self.active_webview().set_focused(true);
+    }
+
+    fn close_tab(&mut self, index: usize) {
+        if self.webviews.len() <= 1 || index >= self.webviews.len() {
+            return;
+        }
+        let was_active = index == self.active_tab;
+        self.webviews.remove(index);
+        if index < self.active_tab {
+            self.active_tab -= 1;
+        } else if was_active && self.active_tab >= self.webviews.len() {
+            self.active_tab = self.webviews.len() - 1;
+        }
+        self.active_webview().show();
+        self.active_webview().set_focused(true);
     }
 
     fn take_frame(&mut self) -> Option<wgpu::Texture> {
@@ -274,7 +446,9 @@ impl ServoState {
             if let Pipeline::Cpu(capture) = &self.pipeline {
                 capture.resize(size);
             }
-            self.webview.resize(size);
+            for webview in &self.webviews {
+                webview.resize(size);
+            }
         }
     }
 }
@@ -396,21 +570,23 @@ impl ApplicationHandler<MasonryUserEvent> for ServoXilemApp {
                     self.cursor_in_viewport = point.is_some();
 
                     if let Some(pt) = point {
-                        ss.webview
+                        ss.active_webview()
                             .notify_input_event(InputEvent::MouseMove(MouseMoveEvent::new(
                                 pt.into(),
                             )));
                     } else if was_in {
-                        ss.webview.notify_input_event(InputEvent::MouseLeftViewport(
-                            MouseLeftViewportEvent::default(),
-                        ));
+                        ss.active_webview()
+                            .notify_input_event(InputEvent::MouseLeftViewport(
+                                MouseLeftViewportEvent::default(),
+                            ));
                     }
                 }
                 WindowEvent::CursorLeft { .. } => {
                     if self.cursor_in_viewport {
-                        ss.webview.notify_input_event(InputEvent::MouseLeftViewport(
-                            MouseLeftViewportEvent::default(),
-                        ));
+                        ss.active_webview()
+                            .notify_input_event(InputEvent::MouseLeftViewport(
+                                MouseLeftViewportEvent::default(),
+                            ));
                         self.cursor_in_viewport = false;
                     }
                 }
@@ -418,9 +594,10 @@ impl ApplicationHandler<MasonryUserEvent> for ServoXilemApp {
                 WindowEvent::Focused(false) => {
                     self.web_content_focused = false;
                     if self.cursor_in_viewport {
-                        ss.webview.notify_input_event(InputEvent::MouseLeftViewport(
-                            MouseLeftViewportEvent::default(),
-                        ));
+                        ss.active_webview()
+                            .notify_input_event(InputEvent::MouseLeftViewport(
+                                MouseLeftViewportEvent::default(),
+                            ));
                         self.cursor_in_viewport = false;
                     }
                 }
@@ -441,9 +618,12 @@ impl ApplicationHandler<MasonryUserEvent> for ServoXilemApp {
                             winit::event::MouseButton::Forward => ServoMouseButton::Forward,
                             winit::event::MouseButton::Other(v) => ServoMouseButton::Other(*v),
                         };
-                        ss.webview.notify_input_event(InputEvent::MouseButton(
-                            MouseButtonEvent::new(action, btn, pt.into()),
-                        ));
+                        ss.active_webview()
+                            .notify_input_event(InputEvent::MouseButton(MouseButtonEvent::new(
+                                action,
+                                btn,
+                                pt.into(),
+                            )));
                     }
                 }
 
@@ -455,7 +635,7 @@ impl ApplicationHandler<MasonryUserEvent> for ServoXilemApp {
                             }
                             MouseScrollDelta::PixelDelta(d) => (d.x, d.y, WheelMode::DeltaPixel),
                         };
-                        ss.webview
+                        ss.active_webview()
                             .notify_input_event(InputEvent::Wheel(WheelEvent::new(
                                 WheelDelta {
                                     x: dx,
@@ -474,7 +654,7 @@ impl ApplicationHandler<MasonryUserEvent> for ServoXilemApp {
                 } if self.web_content_focused => {
                     let servo_event =
                         keyutils::keyboard_event_from_winit(key_event, self.modifiers);
-                    ss.webview
+                    ss.active_webview()
                         .notify_input_event(InputEvent::Keyboard(servo_event));
                 }
 
@@ -508,22 +688,25 @@ impl ApplicationHandler<MasonryUserEvent> for ServoXilemApp {
         if let Some(ss) = &mut self.servo_state {
             if let Some(request) = self.nav_request.lock().unwrap().take() {
                 match request {
-                    NavigationRequest::Navigate(raw_url) => {
-                        let url = parse_navigation_url(&raw_url);
+                    NavigationRequest::Navigate(raw_url, search_engine) => {
+                        let url = parse_navigation_input(&raw_url, search_engine);
                         match url {
-                            Ok(url) => ss.webview.load(url),
-                            Err(_) => eprintln!("invalid URL: {raw_url}"),
+                            Ok(url) => ss.active_webview().load(url),
+                            Err(_) => eprintln!("invalid URL or search query: {raw_url}"),
                         }
                     }
                     NavigationRequest::Back => {
-                        ss.webview.go_back(1);
+                        ss.active_webview().go_back(1);
                     }
                     NavigationRequest::Forward => {
-                        ss.webview.go_forward(1);
+                        ss.active_webview().go_forward(1);
                     }
                     NavigationRequest::Reload => {
-                        ss.webview.reload();
+                        ss.active_webview().reload();
                     }
+                    NavigationRequest::NewTab => ss.new_tab(),
+                    NavigationRequest::SelectTab(index) => ss.select_tab(index),
+                    NavigationRequest::CloseTab(index) => ss.close_tab(index),
                 }
             }
 
@@ -532,7 +715,7 @@ impl ApplicationHandler<MasonryUserEvent> for ServoXilemApp {
             }
 
             ss.servo.spin_event_loop();
-            ss.webview.paint();
+            ss.active_webview().paint();
             if let Some(texture) = ss.take_frame() {
                 let size = texture.size();
                 eprintln!(
@@ -575,31 +758,43 @@ impl ApplicationHandler<MasonryUserEvent> for ServoXilemApp {
     }
 }
 
-fn parse_navigation_url(input: &str) -> Result<Url, url::ParseError> {
+fn parse_navigation_input(
+    input: &str,
+    search_engine: SearchEngine,
+) -> Result<Url, url::ParseError> {
     let input = input.trim();
 
-    // Keep explicit schemes intact, but treat ordinary hostnames and
-    // host:port inputs as HTTPS URLs. Trimming also avoids constructing
-    // malformed URLs when users paste a link with surrounding whitespace.
     if input.contains("://")
         || input.starts_with("about:")
         || input.starts_with("data:")
         || input.starts_with("file:")
     {
-        Url::parse(input)
-    } else {
+        return Url::parse(input);
+    }
+
+    let looks_like_host = !input.chars().any(char::is_whitespace)
+        && (input.contains('.')
+            || input.starts_with("localhost:")
+            || input.starts_with("127.0.0.1:")
+            || input.starts_with("[::1]:"));
+
+    if looks_like_host {
         Url::parse(&format!("https://{input}"))
+    } else {
+        search_engine.search_url(input)
     }
 }
 
 #[cfg(test)]
 mod navigation_url_tests {
-    use super::parse_navigation_url;
+    use super::{SearchEngine, parse_navigation_input};
 
     #[test]
     fn adds_https_to_bare_domains() {
         assert_eq!(
-            parse_navigation_url("google.com").unwrap().as_str(),
+            parse_navigation_input("google.com", SearchEngine::Brave)
+                .unwrap()
+                .as_str(),
             "https://google.com/"
         );
     }
@@ -607,7 +802,7 @@ mod navigation_url_tests {
     #[test]
     fn trims_pasted_whitespace() {
         assert_eq!(
-            parse_navigation_url("  https://example.com/path  ")
+            parse_navigation_input("  https://example.com/path  ", SearchEngine::Brave)
                 .unwrap()
                 .as_str(),
             "https://example.com/path"
@@ -617,11 +812,13 @@ mod navigation_url_tests {
     #[test]
     fn preserves_explicit_http_and_https_schemes() {
         assert_eq!(
-            parse_navigation_url("http://example.com").unwrap().scheme(),
+            parse_navigation_input("http://example.com", SearchEngine::Brave)
+                .unwrap()
+                .scheme(),
             "http"
         );
         assert_eq!(
-            parse_navigation_url("https://example.com")
+            parse_navigation_input("https://example.com", SearchEngine::Brave)
                 .unwrap()
                 .scheme(),
             "https"
@@ -629,9 +826,28 @@ mod navigation_url_tests {
     }
 
     #[test]
+    fn searches_plain_text_with_selected_engine() {
+        let url =
+            parse_navigation_input("rust programming language", SearchEngine::Ecosia).unwrap();
+        assert_eq!(url.host_str(), Some("www.ecosia.org"));
+        assert_eq!(
+            url.query_pairs().find(|(key, _)| key == "q").unwrap().1,
+            "rust programming language"
+        );
+    }
+
+    #[test]
+    fn searches_single_word_instead_of_treating_it_as_a_hostname() {
+        let url = parse_navigation_input("cats", SearchEngine::Brave).unwrap();
+        assert_eq!(url.host_str(), Some("search.brave.com"));
+    }
+
+    #[test]
     fn supports_localhost_ports_without_a_scheme() {
         assert_eq!(
-            parse_navigation_url("localhost:8080").unwrap().as_str(),
+            parse_navigation_input("localhost:8080", SearchEngine::Brave)
+                .unwrap()
+                .as_str(),
             "https://localhost:8080/"
         );
     }
@@ -670,6 +886,10 @@ fn main() -> Result<(), EventLoopError> {
     let app_state = AppState {
         nav_input: initial_url.to_string(),
         status: String::from("Servo loading…"),
+        search_engine: SearchEngine::Brave,
+        tabs: vec!["Tab 1".to_owned()],
+        active_tab: 0,
+        settings_open: false,
     };
 
     let window_options = WindowOptions::new("Aurum Browser")
