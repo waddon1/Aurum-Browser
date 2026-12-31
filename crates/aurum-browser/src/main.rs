@@ -146,30 +146,30 @@ fn app_logic(
             .iter()
             .enumerate()
             .map(|(index, name)| {
-            let select = nav_for_select_tab.clone();
-            let close = nav_for_close_tab.clone();
-            let title = if index == state.active_tab {
-                format!("● {name}")
-            } else {
-                name.clone()
-            };
-            flex_row((
-                text_button(title, move |state: &mut AppState| {
-                    state.active_tab = index;
-                    *select.lock().unwrap() = Some(NavigationRequest::SelectTab(index));
-                }),
-                text_button("×", move |state: &mut AppState| {
-                    if state.tabs.len() > 1 && index < state.tabs.len() {
-                        state.tabs.remove(index);
-                        if state.active_tab >= state.tabs.len() {
-                            state.active_tab = state.tabs.len() - 1;
-                        } else if state.active_tab > index {
-                            state.active_tab -= 1;
+                let select = nav_for_select_tab.clone();
+                let close = nav_for_close_tab.clone();
+                let title = if index == state.active_tab {
+                    format!("● {name}")
+                } else {
+                    name.clone()
+                };
+                flex_row((
+                    text_button(title, move |state: &mut AppState| {
+                        state.active_tab = index;
+                        *select.lock().unwrap() = Some(NavigationRequest::SelectTab(index));
+                    }),
+                    text_button("×", move |state: &mut AppState| {
+                        if state.tabs.len() > 1 && index < state.tabs.len() {
+                            state.tabs.remove(index);
+                            if state.active_tab >= state.tabs.len() {
+                                state.active_tab = state.tabs.len() - 1;
+                            } else if state.active_tab > index {
+                                state.active_tab -= 1;
+                            }
+                            *close.lock().unwrap() = Some(NavigationRequest::CloseTab(index));
                         }
-                        *close.lock().unwrap() = Some(NavigationRequest::CloseTab(index));
-                    }
-                }),
-            ))
+                    }),
+                ))
             })
             .collect::<Vec<_>>(),
     );
@@ -581,9 +581,10 @@ impl ApplicationHandler<MasonryUserEvent> for ServoXilemApp {
                 }
                 WindowEvent::CursorLeft { .. } => {
                     if self.cursor_in_viewport {
-                        ss.active_webview().notify_input_event(InputEvent::MouseLeftViewport(
-                            MouseLeftViewportEvent::default(),
-                        ));
+                        ss.active_webview()
+                            .notify_input_event(InputEvent::MouseLeftViewport(
+                                MouseLeftViewportEvent::default(),
+                            ));
                         self.cursor_in_viewport = false;
                     }
                 }
@@ -591,9 +592,10 @@ impl ApplicationHandler<MasonryUserEvent> for ServoXilemApp {
                 WindowEvent::Focused(false) => {
                     self.web_content_focused = false;
                     if self.cursor_in_viewport {
-                        ss.active_webview().notify_input_event(InputEvent::MouseLeftViewport(
-                            MouseLeftViewportEvent::default(),
-                        ));
+                        ss.active_webview()
+                            .notify_input_event(InputEvent::MouseLeftViewport(
+                                MouseLeftViewportEvent::default(),
+                            ));
                         self.cursor_in_viewport = false;
                     }
                 }
