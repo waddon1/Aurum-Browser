@@ -39,7 +39,7 @@ See [the architecture notes](docs/architecture.md) and [the implementation plan]
 
 The Rust workspace and initial native Xilem + Servo prototype are in place. An initial Flatpak preview manifest and CI bundle pipeline are being added so the application can be installed for early runtime testing.
 
-The preview currently packages a release binary built by CI on Ubuntu into the Freedesktop 26.08 runtime. It is an installable development bundle, not yet a Flathub-ready source build. Wayland rendering, GPU texture import, input routing, and actual browser operation still require runtime validation.
+The CI preview packages a release binary built by CI on Ubuntu into the Freedesktop 26.08 runtime. It is an installable development bundle, not a Flathub-ready source build. Wayland rendering, GPU texture import, input routing, and actual browser operation still require runtime validation. The `Publish Flatpak repository` workflow also publishes an OSTree repository to GitHub Pages after changes reach `main`, allowing installed copies to receive later updates through Flatpak.
 
 To build locally, install Rust 1.101.0, Flatpak, and flatpak-builder, then run:
 
