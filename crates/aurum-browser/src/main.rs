@@ -36,6 +36,9 @@ struct AppState {
     nav_input: String,
     status: String,
     search_engine: SearchEngine,
+    tabs: Vec<String>,
+    active_tab: usize,
+    settings_open: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -76,6 +79,9 @@ enum NavigationRequest {
     Back,
     Forward,
     Reload,
+    NewTab,
+    SelectTab(usize),
+    CloseTab(usize),
 }
 
 fn app_logic(
@@ -88,6 +94,9 @@ fn app_logic(
     let nav_for_back = nav_request.clone();
     let nav_for_forward = nav_request.clone();
     let nav_for_reload = nav_request.clone();
+    let nav_for_new_tab = nav_request.clone();
+    let nav_for_select_tab = nav_request.clone();
+    let nav_for_close_tab = nav_request.clone();
     let nav_bar = flex_row((
         text_input(
             state.nav_input.clone(),
@@ -116,11 +125,73 @@ fn app_logic(
         text_button("Reload", move |_state: &mut AppState| {
             *nav_for_reload.lock().unwrap() = Some(NavigationRequest::Reload);
         }),
+        text_button("Settings", |state: &mut AppState| {
+            state.settings_open = !state.settings_open;
+        }),
     ));
+
+    let tabs_bar = flex_row(
+        state.tabs.iter().enumerate().map(|(index, name)| {
+            let select = nav_for_select_tab.clone();
+            let close = nav_for_close_tab.clone();
+            let title = if index == state.active_tab {
+                format!("● {name}")
+            } else {
+                name.clone()
+            };
+            flex_row((
+                text_button(title, move |state: &mut AppState| {
+                    state.active_tab = index;
+                    *select.lock().unwrap() = Some(NavigationRequest::SelectTab(index));
+                }),
+                text_button("×", move |state: &mut AppState| {
+                    if state.tabs.len() > 1 && index < state.tabs.len() {
+                        state.tabs.remove(index);
+                        if state.active_tab >= state.tabs.len() {
+                            state.active_tab = state.tabs.len() - 1;
+                        } else if state.active_tab > index {
+                            state.active_tab -= 1;
+                        }
+                        *close.lock().unwrap() = Some(NavigationRequest::CloseTab(index));
+                    }
+                }),
+            ))
+        }).collect::<Vec<_>>()
+    );
+    let new_tab = text_button("+", move |state: &mut AppState| {
+        state.tabs.push(format!("Tab {}", state.tabs.len() + 1));
+        state.active_tab = state.tabs.len() - 1;
+        *nav_for_new_tab.lock().unwrap() = Some(NavigationRequest::NewTab);
+    });
+
+    let settings_panel = if state.settings_open {
+        Some(flex_col((
+            label("Aurum Settings"),
+            label("General"),
+            label("Startup page: about:blank"),
+            label("Search"),
+            text_button(
+                format!("Default search engine: {}", state.search_engine.name()),
+                |state: &mut AppState| state.search_engine = state.search_engine.next(),
+            ),
+            label("Privacy & Security"),
+            label("Encrypted DNS: Quad9 DNS-over-QUIC with DNS-over-HTTP/3 fallback"),
+            label("Browser telemetry: disabled by default"),
+            label("Appearance"),
+            label("Native dark interface"),
+            text_button("Close settings", |state: &mut AppState| {
+                state.settings_open = false;
+            }),
+        )))
+    } else {
+        None
+    };
 
     fork(
         flex_col((
             nav_bar,
+            flex_row((tabs_bar, new_tab)),
+            settings_panel,
             label(state.status.clone()),
             external_surface().flex(1.0),
         )),
@@ -150,7 +221,10 @@ enum Pipeline {
 
 struct ServoState {
     servo: Servo,
-    webview: WebView,
+    webviews: Vec<WebView>,
+    active_tab: usize,
+    rendering_context: Rc<dyn RenderingContext>,
+    scale_factor: f32,
     pipeline: Pipeline,
     device: wgpu::Device,
     queue: wgpu::Queue,
@@ -219,7 +293,7 @@ impl ServoState {
             .build();
         servo.setup_logging();
 
-        let webview = WebViewBuilder::new(&servo, context)
+        let webview = WebViewBuilder::new(&servo, context.clone())
             .url(initial_url)
             .hidpi_scale_factor(Scale::new(scale_factor as f32))
             .delegate(Rc::new(DemoDelegate))
@@ -227,7 +301,10 @@ impl ServoState {
 
         Ok(Self {
             servo,
-            webview,
+            webviews: vec![webview],
+            active_tab: 0,
+            rendering_context: context,
+            scale_factor: scale_factor as f32,
             pipeline,
             device,
             queue,
@@ -235,6 +312,50 @@ impl ServoState {
             status,
             last_pixel_state: None,
         })
+    }
+
+    fn active_webview(&self) -> &WebView {
+        &self.webviews[self.active_tab]
+    }
+
+    fn new_tab(&mut self) {
+        let url = Url::parse("about:blank").expect("about:blank is a valid URL");
+        let webview = WebViewBuilder::new(&self.servo, self.rendering_context.clone())
+            .url(url)
+            .hidpi_scale_factor(Scale::new(self.scale_factor))
+            .delegate(Rc::new(DemoDelegate))
+            .build();
+        self.active_webview().hide();
+        self.webviews.push(webview);
+        self.active_tab = self.webviews.len() - 1;
+        self.active_webview().show();
+        self.active_webview().set_focused(true);
+    }
+
+    fn select_tab(&mut self, index: usize) {
+        if index >= self.webviews.len() || index == self.active_tab {
+            return;
+        }
+        self.active_webview().set_focused(false);
+        self.active_webview().hide();
+        self.active_tab = index;
+        self.active_webview().show();
+        self.active_webview().set_focused(true);
+    }
+
+    fn close_tab(&mut self, index: usize) {
+        if self.webviews.len() <= 1 || index >= self.webviews.len() {
+            return;
+        }
+        let was_active = index == self.active_tab;
+        self.webviews.remove(index);
+        if index < self.active_tab {
+            self.active_tab -= 1;
+        } else if was_active && self.active_tab >= self.webviews.len() {
+            self.active_tab = self.webviews.len() - 1;
+        }
+        self.active_webview().show();
+        self.active_webview().set_focused(true);
     }
 
     fn take_frame(&mut self) -> Option<wgpu::Texture> {
@@ -547,19 +668,22 @@ impl ApplicationHandler<MasonryUserEvent> for ServoXilemApp {
                     NavigationRequest::Navigate(raw_url, search_engine) => {
                         let url = parse_navigation_input(&raw_url, search_engine);
                         match url {
-                            Ok(url) => ss.webview.load(url),
+                            Ok(url) => ss.active_webview().load(url),
                             Err(_) => eprintln!("invalid URL or search query: {raw_url}"),
                         }
                     }
                     NavigationRequest::Back => {
-                        ss.webview.go_back(1);
+                        ss.active_webview().go_back(1);
                     }
                     NavigationRequest::Forward => {
-                        ss.webview.go_forward(1);
+                        ss.active_webview().go_forward(1);
                     }
                     NavigationRequest::Reload => {
-                        ss.webview.reload();
+                        ss.active_webview().reload();
                     }
+                    NavigationRequest::NewTab => ss.new_tab(),
+                    NavigationRequest::SelectTab(index) => ss.select_tab(index),
+                    NavigationRequest::CloseTab(index) => ss.close_tab(index),
                 }
             }
 
@@ -568,7 +692,7 @@ impl ApplicationHandler<MasonryUserEvent> for ServoXilemApp {
             }
 
             ss.servo.spin_event_loop();
-            ss.webview.paint();
+            ss.active_webview().paint();
             if let Some(texture) = ss.take_frame() {
                 let size = texture.size();
                 eprintln!(
@@ -727,6 +851,9 @@ fn main() -> Result<(), EventLoopError> {
         nav_input: initial_url.to_string(),
         status: String::from("Servo loading…"),
         search_engine: SearchEngine::Brave,
+        tabs: vec!["Tab 1".to_owned()],
+        active_tab: 0,
+        settings_open: false,
     };
 
     let window_options = WindowOptions::new("Aurum Browser")
