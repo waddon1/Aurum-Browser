@@ -678,24 +678,15 @@ impl MasonryState {
 
         let (visual_layers, tree_update) = window.render_root.redraw();
         // wgpu-graft: realize the first external layer as a rectangle in the
-        // target texture instead of dropping it. The layer's `bounds` are the
-        // widget's own border box (origin 0,0), so the window position comes
-        // from the widget's window transform, looked up by its id.
+        // target texture instead of dropping it. Masonry already stores the full
+        // layer-local-to-window transform on each VisualLayer. Applying the
+        // widget's window transform again here would transform the region twice.
         let scale = window.handle.scale_factor();
         self.external_rect = visual_layers.layers.iter().find_map(|layer| {
-            let VisualLayerKind::External { .. } = &layer.kind else {
+            let VisualLayerKind::External { bounds } = &layer.kind else {
                 return None;
             };
-            let widget = window.render_root.get_widget(layer.widget_id)?;
-            let ctx = widget.ctx();
-            let rect = (layer.transform * ctx.window_transform())
-                .transform_rect_bbox(ctx.border_box())
-                .scale_from_origin(scale);
-            let x0 = rect.x0.round().clamp(0.0, f64::from(size.width)) as u32;
-            let y0 = rect.y0.round().clamp(0.0, f64::from(size.height)) as u32;
-            let x1 = rect.x1.round().clamp(0.0, f64::from(size.width)) as u32;
-            let y1 = rect.y1.round().clamp(0.0, f64::from(size.height)) as u32;
-            (x1 > x0 && y1 > y0).then_some([x0, y0, x1 - x0, y1 - y0])
+            external_layer_rect(*bounds, layer.transform, scale, size)
         });
         let overlays: Vec<_> = visual_layers
             .overlay_layers()
@@ -1291,6 +1282,64 @@ impl MasonryState {
             .values()
             .next()
             .map(|window| window.handle.scale_factor())
+    }
+}
+
+fn external_layer_rect(
+    bounds: masonry_core::kurbo::Rect,
+    layer_to_window: masonry_core::kurbo::Affine,
+    scale_factor: f64,
+    window_size: PhysicalSize<u32>,
+) -> Option<[u32; 4]> {
+    // VisualLayer::transform already includes the widget's transform from
+    // layer-local to window coordinates. Do not reapply WidgetState's
+    // window_transform here.
+    let rect = layer_to_window
+        .transform_rect_bbox(bounds)
+        .scale_from_origin(scale_factor);
+    let x0 = rect.x0.round().clamp(0.0, f64::from(window_size.width)) as u32;
+    let y0 = rect.y0.round().clamp(0.0, f64::from(window_size.height)) as u32;
+    let x1 = rect.x1.round().clamp(0.0, f64::from(window_size.width)) as u32;
+    let y1 = rect.y1.round().clamp(0.0, f64::from(window_size.height)) as u32;
+    (x1 > x0 && y1 > y0).then_some([x0, y0, x1 - x0, y1 - y0])
+}
+
+#[cfg(test)]
+mod external_layer_tests {
+    use super::external_layer_rect;
+    use masonry_core::kurbo::{Affine, Rect};
+    use winit::dpi::PhysicalSize;
+
+    #[test]
+    fn applies_the_visual_layer_transform_once() {
+        let bounds = Rect::new(0.0, 0.0, 320.0, 240.0);
+        let layer_to_window = Affine::translate((48.0, 72.0));
+
+        assert_eq!(
+            external_layer_rect(
+                bounds,
+                layer_to_window,
+                1.0,
+                PhysicalSize::new(1280, 800),
+            ),
+            Some([48, 72, 320, 240]),
+        );
+    }
+
+    #[test]
+    fn clips_external_layer_to_the_window() {
+        let bounds = Rect::new(0.0, 0.0, 320.0, 240.0);
+        let layer_to_window = Affine::translate((1100.0, 700.0));
+
+        assert_eq!(
+            external_layer_rect(
+                bounds,
+                layer_to_window,
+                1.0,
+                PhysicalSize::new(1280, 800),
+            ),
+            Some([1100, 700, 180, 100]),
+        );
     }
 }
 
