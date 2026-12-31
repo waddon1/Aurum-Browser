@@ -446,7 +446,9 @@ impl ServoState {
             if let Pipeline::Cpu(capture) = &self.pipeline {
                 capture.resize(size);
             }
-            self.webview.resize(size);
+            for webview in &self.webviews {
+                webview.resize(size);
+            }
         }
     }
 }
