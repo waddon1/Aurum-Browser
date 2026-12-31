@@ -1,0 +1,83 @@
+name: Publish Flatpak repository
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Configure Git for the repository SHA-256 object format
+        run: git config --global init.defaultObjectFormat sha256
+
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@1.101.0
+
+      - name: Install native and Flatpak build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes \
+            build-essential clang cmake pkg-config \
+            libasound2-dev libdbus-1-dev libfontconfig1-dev \
+            libfreetype6-dev libglib2.0-dev libgtk-3-dev \
+            libudev-dev libx11-dev libxcb1-dev libxkbcommon-dev \
+            libxkbcommon-x11-dev libwayland-dev libegl1-mesa-dev \
+            flatpak flatpak-builder appstream desktop-file-utils
+
+      - name: Verify lockfile and build browser
+        run: |
+          cargo metadata --locked --format-version 1 > /dev/null
+          cargo fmt --all -- --check
+          cargo build --release --locked -p aurum-browser
+
+      - name: Validate desktop metadata
+        run: |
+          desktop-file-validate packaging/flatpak/io.github.waddon1.AurumBrowser.desktop
+          appstreamcli validate packaging/flatpak/io.github.waddon1.AurumBrowser.metainfo.xml
+
+      - name: Stage application files
+        run: |
+          mkdir -p packaging/flatpak/stage
+          install -Dm0755 target/release/aurum-browser packaging/flatpak/stage/aurum-browser
+          install -Dm0644 packaging/flatpak/io.github.waddon1.AurumBrowser.desktop packaging/flatpak/stage/io.github.waddon1.AurumBrowser.desktop
+          install -Dm0644 packaging/flatpak/io.github.waddon1.AurumBrowser.metainfo.xml packaging/flatpak/stage/io.github.waddon1.AurumBrowser.metainfo.xml
+          install -Dm0644 packaging/flatpak/io.github.waddon1.AurumBrowser.svg packaging/flatpak/stage/io.github.waddon1.AurumBrowser.svg
+
+      - name: Install Freedesktop runtime
+        run: |
+          flatpak remote-add --if-not-exists --user flathub https://flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user --noninteractive flathub org.freedesktop.Platform//26.08
+
+      - name: Build OSTree Flatpak repository
+        run: |
+          flatpak-builder --user --force-clean --install-deps-from=flathub \
+            --repo=flatpak-repo flatpak-build \
+            packaging/flatpak/io.github.waddon1.AurumBrowser.yml
+          flatpak build-update-repo flatpak-repo
+          mkdir -p public/repo
+          cp -a flatpak-repo/. public/repo/
+
+      - name: Upload GitHub Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: public
+
+      - name: Deploy Flatpak repository
+        id: deployment
+        uses: actions/deploy-pages@v4
