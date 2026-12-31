@@ -14,6 +14,8 @@ path = "src/main.rs"
 demo-support = { path = "../demo-support" }
 euclid = "0.22.11"
 image = "0.25"
+arboard = { version = "3.7.0", features = ["wayland-data-control"] }
+hickory-resolver = { version = "0.26.4", default-features = false, features = ["tokio", "quic-aws-lc-rs", "h3-aws-lc-rs"] }
 tracing = "0.1"
 wgpu = "28.0.0"
 servo = "0.9.0"
@@ -21,7 +23,7 @@ masonry = { git = "https://github.com/linebender/xilem", rev = "dc496876" }
 masonry_winit = { git = "https://github.com/linebender/xilem", rev = "dc496876" }
 rustls = "0.23.37"
 grafting = { version = "0.7.0", default-features = false, features = ["servo", "wgpu-28"] }
-tokio = { version = "1", features = ["sync"] }
+tokio = { version = "1", features = ["sync", "net", "io-util", "rt-multi-thread", "time", "macros"] }
 url = "2.5.7"
 winit = "0.30.13"
 xilem = { git = "https://github.com/linebender/xilem", rev = "dc496876" }
