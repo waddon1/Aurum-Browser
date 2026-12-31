@@ -7,6 +7,7 @@ use std::sync::mpsc::Sender;
 use std::sync::{Arc, mpsc};
 
 use accesskit_winit::Adapter;
+use arboard::Clipboard as ArboardClipboard;
 use copypasta::nop_clipboard::NopClipboardContext;
 use copypasta::{ClipboardContext, ClipboardProvider};
 use masonry_core::app::{
@@ -36,6 +37,27 @@ use crate::app::{
     winit_ime_to_masonry,
 };
 use crate::app_driver::WindowId;
+
+struct ArboardClipboardContext(ArboardClipboard);
+
+impl ClipboardProvider for ArboardClipboardContext {
+    fn get_contents(
+        &mut self,
+    ) -> Result<String, Box<dyn std::error::Error + Send + Sync + 'static>> {
+        self.0
+            .get_text()
+            .map_err(|error| Box::new(error) as Box<dyn std::error::Error + Send + Sync>)
+    }
+
+    fn set_contents(
+        &mut self,
+        contents: String,
+    ) -> Result<(), Box<dyn std::error::Error + Send + Sync + 'static>> {
+        self.0
+            .set_text(contents)
+            .map_err(|error| Box::new(error) as Box<dyn std::error::Error + Send + Sync>)
+    }
+}
 use crate::vello_util::{RenderContext, RenderSurface};
 
 /// The custom event type that we inject into winit's [`EventLoop`](winit::event_loop::EventLoop).
@@ -407,14 +429,25 @@ impl MasonryState {
 
         let (signal_sender, signal_receiver) = mpsc::channel::<(WindowId, RenderRootSignal)>();
 
-        let clipboard_cx =
-            ClipboardContext::new().map(|cx| -> Box<dyn ClipboardProvider> { Box::new(cx) });
-        let clipboard_cx = if cfg!(target_os = "linux") {
-            // If we're running on Linux, we might fail to get the clipboard context because
-            // we're using Wayland, so we fall back to NopClipboardContext to be safe.
-            clipboard_cx.unwrap_or_else(|_| Box::new(NopClipboardContext))
-        } else {
-            clipboard_cx.unwrap()
+        let clipboard_cx: Box<dyn ClipboardProvider> = match ClipboardContext::new() {
+            Ok(context) => Box::new(context),
+            Err(copypasta_error) => match ArboardClipboard::new() {
+                Ok(context) => {
+                    tracing::info!(
+                        ?copypasta_error,
+                        "copypasta clipboard unavailable; using Wayland-aware arboard"
+                    );
+                    Box::new(ArboardClipboardContext(context))
+                }
+                Err(arboard_error) => {
+                    tracing::warn!(
+                        ?copypasta_error,
+                        ?arboard_error,
+                        "system clipboard unavailable; native copy and paste will not work"
+                    );
+                    Box::new(NopClipboardContext)
+                }
+            },
         };
 
         Self {
