@@ -2,7 +2,6 @@ mod dns_proxy;
 mod external_surface;
 mod keyutils;
 
-use std::net::SocketAddr;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 
@@ -133,7 +132,7 @@ impl ServoState {
         scale_factor: f64,
         initial_url: Url,
         event_loop_waker: Box<dyn EventLoopWaker>,
-        dns_proxy_addr: Option<SocketAddr>,
+        dns_proxy_uri: Option<String>,
     ) -> Result<Self, String> {
         let force_cpu = std::env::var_os("AURUM_FORCE_CPU_READBACK").is_some();
         let gpu_result = if force_cpu {
@@ -173,8 +172,7 @@ impl ServoState {
         };
 
         let mut preferences = Preferences::default();
-        if let Some(proxy_address) = dns_proxy_addr {
-            let proxy_uri = format!("http://{proxy_address}");
+        if let Some(proxy_uri) = dns_proxy_uri {
             preferences.network_http_proxy_uri = proxy_uri.clone();
             preferences.network_https_proxy_uri = proxy_uri;
             preferences.network_http_no_proxy = "localhost,127.0.0.1,::1".to_owned();
@@ -323,7 +321,7 @@ struct ServoXilemApp {
     initial_url: Url,
     servo_waker: ProxyWaker,
     servo_failed: bool,
-    dns_proxy_addr: Option<SocketAddr>,
+    dns_proxy_uri: Option<String>,
     _dns_proxy: Option<DnsProxy>,
 
     cursor_position: PhysicalPosition<f64>,
@@ -359,7 +357,7 @@ impl ServoXilemApp {
             scale_factor,
             self.initial_url.clone(),
             Box::new(self.servo_waker.clone()),
-            self.dns_proxy_addr,
+            self.dns_proxy_uri.clone(),
         ) {
             Ok(state) => self.servo_state = Some(state),
             Err(err) => {
@@ -599,7 +597,7 @@ fn main() -> Result<(), EventLoopError> {
         ),
         other => panic!("unsupported AURUM_DNS_MODE={other}; use 'quad9' or 'system'"),
     };
-    let dns_proxy_addr = dns_proxy.as_ref().map(DnsProxy::address);
+    let dns_proxy_uri = dns_proxy.as_ref().map(DnsProxy::proxy_uri);
 
     #[cfg(target_os = "windows")]
     unsafe {
@@ -648,7 +646,7 @@ fn main() -> Result<(), EventLoopError> {
         initial_url,
         servo_waker,
         servo_failed: false,
-        dns_proxy_addr,
+        dns_proxy_uri,
         _dns_proxy: dns_proxy,
         cursor_position: PhysicalPosition::new(0.0, 0.0),
         modifiers: ModifiersState::default(),
